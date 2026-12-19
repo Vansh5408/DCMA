@@ -38,6 +38,7 @@ describe('API Environment Validation', () => {
       validateApiEnv({
         NODE_ENV: 'production',
         CORS_ORIGINS: 'https://dcam.example.com',
+        JWT_SECRET: 'prod_very_secure_signing_key_with_32_plus_chars',
         DATABASE_SSL_MODE: 'disable',
       }),
     ).toThrow(/DATABASE_SSL_MODE=disable is forbidden in production/);
@@ -48,11 +49,19 @@ describe('API Environment Validation', () => {
       validateApiEnv({
         NODE_ENV: 'production',
         CORS_ORIGINS: '*',
+        JWT_SECRET: 'prod_very_secure_signing_key_with_32_plus_chars',
       }),
     ).toThrow(/Wildcard \(\*\) CORS_ORIGINS is forbidden in production/);
   });
 
-  it('rejects short or insecure JWT_SECRET values', () => {
+  it('requires JWT_SECRET in production and staging and rejects short or insecure values', () => {
+    expect(() =>
+      validateApiEnv({
+        NODE_ENV: 'production',
+        CORS_ORIGINS: 'https://dcam.example.com',
+      }),
+    ).toThrow(/JWT_SECRET is required in production/);
+
     expect(() =>
       validateApiEnv({
         NODE_ENV: 'development',
@@ -67,5 +76,13 @@ describe('API Environment Validation', () => {
         JWT_SECRET: 'changeme-insecure-placeholder-secret-123456',
       }),
     ).toThrow(/Insecure placeholder JWT_SECRET is forbidden in production/);
+
+    expect(() =>
+      validateApiEnv({
+        NODE_ENV: 'development',
+        COOKIE_SAME_SITE: 'none',
+        COOKIE_SECURE: 'false',
+      }),
+    ).toThrow(/COOKIE_SECURE=false is invalid when COOKIE_SAME_SITE=none/);
   });
 });

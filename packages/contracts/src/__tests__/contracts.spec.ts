@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ApiErrorResponseSchema, ERROR_CODES, HealthApiResponseSchema } from '../index';
+import {
+  ALL_PERMISSION_KEYS,
+  ApiErrorResponseSchema,
+  DCAM_PERMISSION_CATALOG,
+  ERROR_CODES,
+  HealthApiResponseSchema,
+  RegisterRequestSchema,
+  SYSTEM_ROLE_TEMPLATES,
+} from '../index';
 
 describe('DCAM Shared Contracts', () => {
   it('validates a compliant health API response envelope', () => {
@@ -38,5 +46,36 @@ describe('DCAM Shared Contracts', () => {
 
     const parsed = ApiErrorResponseSchema.safeParse(invalid);
     expect(parsed.success).toBe(false);
+  });
+
+  it('validates registration strong password policy and email normalization', () => {
+    const valid = RegisterRequestSchema.safeParse({
+      email: '  Admin.User@DCAM.io ',
+      password: 'StrongPassword!99',
+      displayName: 'Admin User',
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data.email).toBe('admin.user@dcam.io');
+    }
+
+    const weak = RegisterRequestSchema.safeParse({
+      email: 'user@dcam.io',
+      password: 'weakpassword',
+      displayName: 'User',
+    });
+    expect(weak.success).toBe(false);
+  });
+
+  it('ensures all 11 system role templates reference valid catalog permissions', () => {
+    expect(SYSTEM_ROLE_TEMPLATES).toHaveLength(11);
+    const keySet = new Set<string>(ALL_PERMISSION_KEYS);
+    expect(keySet.size).toBe(DCAM_PERMISSION_CATALOG.length);
+
+    for (const template of SYSTEM_ROLE_TEMPLATES) {
+      for (const perm of template.permissions) {
+        expect(keySet.has(perm)).toBe(true);
+      }
+    }
   });
 });

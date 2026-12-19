@@ -1,8 +1,8 @@
 # DCAM — Data Center Asset Management Platform
 
-> **Current Phase:** **Phase 2B (Prompt 04) — Multi-Tenant Security Architecture & PostgreSQL RLS Implemented**
-> **Implementation Scope:** `pnpm` workspace monorepo, Next.js 16 frontend foundation, NestJS 12 REST API (`/api/v1/health` & `/api/v1/health/ready`), Prisma ORM `7.10.1` (`@prisma/adapter-pg`), foundational models (`Tenant`, `User`, `TenantMembership`), `AsyncLocalStorage` tenant context, membership validation, `TenantTransactionService` (`set_config` transaction-local RLS), global fail-closed `TenantContextGuard`, PostgreSQL RLS policies on `tenant_memberships`, least-privilege role separation (`dcam_migrator` vs `dcam_app`), security audit logging foundation, shared Zod contracts, strict TypeScript/ESLint/Prettier tooling, Vitest/Jest/Supertest/Playwright QA harnesses, and GitHub Actions CI.
-> **Deferred Scope:** Authentication credentials/sessions & full RBAC (Phase 3), AuditEvent DB persistence (Phase 11), and all 25 business modules (Phases 4–15).
+> **Current Phase:** **Phase 3 (Prompt 05) — Enterprise Authentication, Sessions & Tenant-Scoped RBAC Implemented**
+> **Implementation Scope:** `pnpm` workspace monorepo, Next.js 16 frontend (`apps/web`) with cookie/CSRF auth flows, organization switcher & session manager, NestJS 12 REST API (`apps/api`), Prisma ORM `7.10.1` (`@prisma/adapter-pg`), identity/session/RBAC models (`User`, `UserCredential`, `AuthSession`, `RefreshToken`, `PasswordResetToken`, `EmailVerificationToken`, `Role`, `Permission`, `RolePermission`, `MembershipRole`), Argon2id hashing, JWT + opaque refresh rotation with reuse detection, CSRF & rate limiting, 88-permission catalog across 25 modules with 11 system roles, PostgreSQL RLS, and Vitest/Jest/Supertest/Playwright QA harnesses.
+> **Deferred Scope:** MFA & OIDC SSO (future IAM task), AuditEvent DB persistence (Phase 11), and DCAM domain business modules (Phases 4–15).
 
 ---
 
@@ -55,6 +55,14 @@ pnpm test:e2e       # Run Playwright Chromium smoke test (requires `pnpm --filte
 - [POSTGRESQL_RLS.md](file:///c:/Users/jinda/Desktop/dcam/docs/architecture/POSTGRESQL_RLS.md) — PostgreSQL transaction-local RLS policies, `tenant_memberships` isolation, and future table template.
 - [TENANT_CONTEXT.md](file:///c:/Users/jinda/Desktop/dcam/docs/architecture/TENANT_CONTEXT.md) — `AsyncLocalStorage` tenant context propagation, `AuthenticatedPrincipal` contract, and nested transaction safety.
 - [DATABASE_ROLE_SECURITY.md](file:///c:/Users/jinda/Desktop/dcam/docs/architecture/DATABASE_ROLE_SECURITY.md) — `dcam_migrator` vs `dcam_app` least-privilege PostgreSQL role separation and verification.
+
+### Phase 3 Security, Authentication & RBAC Guides (`docs/security/`)
+
+- [AUTHENTICATION_ARCHITECTURE.md](file:///c:/Users/jinda/Desktop/dcam/docs/security/AUTHENTICATION_ARCHITECTURE.md) — Identity decoupling, registration/login/verification workflows, rate limiting, and MFA/SSO boundaries.
+- [SESSION_SECURITY.md](file:///c:/Users/jinda/Desktop/dcam/docs/security/SESSION_SECURITY.md) — JWT access tokens, opaque refresh rotation + reuse detection, HTTP-only cookies, and CSRF defense.
+- [RBAC_PERMISSION_MATRIX.md](file:///c:/Users/jinda/Desktop/dcam/docs/security/RBAC_PERMISSION_MATRIX.md) — 88-permission 25-module catalog, 11 system role templates, custom roles, and RLS enforcement.
+- [PASSWORD_SECURITY.md](file:///c:/Users/jinda/Desktop/dcam/docs/security/PASSWORD_SECURITY.md) — Argon2id hashing parameters, password strength rules, reset flows, and token hashing.
+- [TENANT_AUTHORIZATION.md](file:///c:/Users/jinda/Desktop/dcam/docs/security/TENANT_AUTHORIZATION.md) — 3-stage fail-closed guard chain (`AuthenticationGuard` → `TenantContextGuard` → `PermissionsGuard`) and tenant switching.
 
 ### Phase 0 Enterprise Architecture Foundation (`docs/`)
 

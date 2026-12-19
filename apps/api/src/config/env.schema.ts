@@ -49,6 +49,19 @@ export const apiEnvSchema = z
     // Reserved infrastructure variables (optional in current phase; validated when supplied)
     REDIS_URL: optionalNonEmptyString,
     JWT_SECRET: optionalNonEmptyString,
+    JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    JWT_ISSUER: z.string().min(1).default('dcam-api'),
+    JWT_AUDIENCE: z.string().min(1).default('dcam-platform'),
+    REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().min(300).max(2_592_000).default(604_800),
+    SESSION_TTL_SECONDS: z.coerce.number().int().min(300).max(2_592_000).default(604_800),
+    PASSWORD_RESET_TTL_SECONDS: z.coerce.number().int().min(300).max(3600).default(1800),
+    EMAIL_VERIFICATION_TTL_SECONDS: z.coerce.number().int().min(300).max(86_400).default(86_400),
+    COOKIE_DOMAIN: optionalNonEmptyString,
+    COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+    COOKIE_SECURE: booleanString.optional(),
+    IP_HASH_SECRET: optionalNonEmptyString,
+    AUTH_RATE_LIMIT_TTL_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
+    AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1000).default(20),
     AWS_REGION: optionalNonEmptyString,
     AWS_S3_BUCKET: optionalNonEmptyString,
     OPENAI_API_KEY: optionalNonEmptyString,
@@ -82,6 +95,14 @@ export const apiEnvSchema = z
       });
     }
 
+    if ((env.NODE_ENV === 'production' || env.NODE_ENV === 'staging') && !env.JWT_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['JWT_SECRET'],
+        message: `JWT_SECRET is required in ${env.NODE_ENV}.`,
+      });
+    }
+
     if (env.JWT_SECRET && env.JWT_SECRET.length < 32) {
       ctx.addIssue({
         code: 'custom',
@@ -91,7 +112,7 @@ export const apiEnvSchema = z
     }
 
     if (
-      env.NODE_ENV === 'production' &&
+      (env.NODE_ENV === 'production' || env.NODE_ENV === 'staging') &&
       env.JWT_SECRET &&
       /^(change[-_]?me|secret|dev|test|default)/i.test(env.JWT_SECRET)
     ) {
@@ -99,6 +120,14 @@ export const apiEnvSchema = z
         code: 'custom',
         path: ['JWT_SECRET'],
         message: 'Insecure placeholder JWT_SECRET is forbidden in production.',
+      });
+    }
+
+    if (env.COOKIE_SAME_SITE === 'none' && env.COOKIE_SECURE === false) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['COOKIE_SECURE'],
+        message: 'COOKIE_SECURE=false is invalid when COOKIE_SAME_SITE=none.',
       });
     }
   });

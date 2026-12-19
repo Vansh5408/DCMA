@@ -21,6 +21,7 @@ import {
 import { TenantContextService } from '../src/security/context/tenant-context.service.js';
 import type { AuthorizedTenantContext } from '../src/security/context/tenant-context.types.js';
 import { CurrentTenant } from '../src/security/decorators/current-tenant.decorator.js';
+import { RequireAnyTenantMembership } from '../src/security/decorators/require-any-tenant-membership.decorator.js';
 
 @Injectable()
 class TestAsyncTenantService {
@@ -42,6 +43,7 @@ class TestAsyncTenantService {
 }
 
 @Controller('__test-protected')
+@RequireAnyTenantMembership()
 class TestProtectedResourceController {
   constructor(private readonly asyncService: TestAsyncTenantService) {}
 

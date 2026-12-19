@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
@@ -16,6 +17,7 @@ export function configureApp(app: INestApplication): void {
   const appVersion = configService.get<string>('appVersion') ?? '0.1.0';
 
   app.useLogger(app.get(Logger));
+  app.use(cookieParser());
   app.use(requestIdMiddleware);
 
   try {
@@ -38,7 +40,13 @@ export function configureApp(app: INestApplication): void {
     origin: corsOrigins,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'X-Tenant-Id'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Request-Id',
+      'X-Tenant-Id',
+      'X-CSRF-Token',
+    ],
     exposedHeaders: ['X-Request-Id'],
   });
 

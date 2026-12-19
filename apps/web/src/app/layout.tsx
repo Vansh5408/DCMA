@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import * as React from 'react';
 import { webEnv } from '@/config/env';
+import { AppProviders } from '@/features/auth/AuthProvider';
 import '@/styles/globals.css';
 
 export const metadata: Metadata = {
@@ -11,7 +12,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <AppProviders>{children}</AppProviders>
+      </body>
     </html>
   );
 }

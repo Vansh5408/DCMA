@@ -23,6 +23,7 @@ import {
 } from '../src/security/audit/security-audit.types.js';
 import type { AuthorizedTenantContext } from '../src/security/context/tenant-context.types.js';
 import { CurrentTenant } from '../src/security/decorators/current-tenant.decorator.js';
+import { RequireAnyTenantMembership } from '../src/security/decorators/require-any-tenant-membership.decorator.js';
 import { TenantMembershipService } from '../src/security/membership/tenant-membership.service.js';
 
 function assertSafeTestDatabaseUrl(rawUrl: string): string {
@@ -35,6 +36,7 @@ function assertSafeTestDatabaseUrl(rawUrl: string): string {
 }
 
 @Controller('__rls-verified')
+@RequireAnyTenantMembership()
 class RlsVerifiedApiController {
   constructor(private readonly tenantTx: TenantTransactionService) {}
 
@@ -159,10 +161,20 @@ describe('PostgreSQL Row-Level Security & Least-Privilege Role Isolation (db-spe
         await client.query('REVOKE CREATE ON SCHEMA public FROM PUBLIC;');
         await client.query('GRANT USAGE ON SCHEMA public TO dcam_app;');
         await client.query(
-          'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "tenants", "users", "tenant_memberships" TO dcam_app;',
+          'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "tenants", "users", "tenant_memberships", "user_credentials", "auth_sessions", "refresh_tokens", "password_reset_tokens", "email_verification_tokens", "roles", "role_permissions", "membership_roles" TO dcam_app;',
         );
+        await client.query('GRANT SELECT ON TABLE "permissions" TO dcam_app;');
         await client.query(
           'GRANT EXECUTE ON FUNCTION public.dcam_current_setting_uuid(TEXT) TO dcam_app;',
+        );
+        await client.query(
+          'GRANT EXECUTE ON FUNCTION public.dcam_is_owner_auth_lookup() TO dcam_app;',
+        );
+        await client.query(
+          'GRANT EXECUTE ON FUNCTION public.dcam_list_authenticated_user_memberships() TO dcam_app;',
+        );
+        await client.query(
+          'GRANT EXECUTE ON FUNCTION public.dcam_verify_tenant_membership_in_active_tenant(UUID) TO dcam_app;',
         );
         await client.query('REVOKE ALL ON TABLE "_prisma_migrations" FROM dcam_app;');
       } finally {

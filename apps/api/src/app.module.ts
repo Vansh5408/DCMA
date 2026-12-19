@@ -6,7 +6,11 @@ import type { RequestWithId } from './common/middleware/request-id.middleware.js
 import { buildAppConfig } from './config/configuration.js';
 import { validateApiEnv } from './config/env.schema.js';
 import { PrismaModule } from './database/prisma.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { RbacModule } from './modules/rbac/rbac.module.js';
+import { AuthenticationGuard } from './security/guards/authentication.guard.js';
+import { PermissionsGuard } from './security/guards/permissions.guard.js';
 import { TenantContextGuard } from './security/guards/tenant-context.guard.js';
 import { SecurityModule } from './security/security.module.js';
 
@@ -56,12 +60,22 @@ import { SecurityModule } from './security/security.module.js';
     }),
     PrismaModule,
     SecurityModule,
+    AuthModule,
+    RbacModule,
     HealthModule,
   ],
   providers: [
     {
       provide: APP_GUARD,
+      useClass: AuthenticationGuard,
+    },
+    {
+      provide: APP_GUARD,
       useClass: TenantContextGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: PermissionsGuard,
     },
   ],
 })

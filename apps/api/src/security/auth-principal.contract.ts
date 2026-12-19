@@ -21,6 +21,7 @@ export interface AuthenticatedPrincipal {
   readonly roles?: readonly string[];
   readonly permissions?: readonly string[];
   readonly authMethod?: string;
+  readonly isPlatformAdmin?: boolean;
 }
 
 export const AUTH_PRINCIPAL_RESOLVER = Symbol('AUTH_PRINCIPAL_RESOLVER');

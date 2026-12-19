@@ -6,15 +6,20 @@ import { AUTH_PRINCIPAL_RESOLVER, type AuthPrincipalResolver } from '../auth-pri
 import { TenantContextResolverService } from '../context/tenant-context-resolver.service.js';
 import { InvalidTenantSelectionException } from '../context/tenant-context.exceptions.js';
 import { TenantContextService } from '../context/tenant-context.service.js';
+import { IS_AUTHENTICATED_ONLY_KEY } from '../decorators/authenticated-only.decorator.js';
 import {
   REQUEST_TENANT_CONTEXT_SYMBOL,
   type RequestWithTenantContext,
 } from '../decorators/current-tenant.decorator.js';
+import {
+  REQUEST_PRINCIPAL_SYMBOL,
+  type RequestWithPrincipal,
+} from '../decorators/current-user.decorator.js';
 import { IS_PUBLIC_ENDPOINT_KEY } from '../decorators/public-endpoint.decorator.js';
 
 /**
  * Global fail-closed NestJS guard enforcing authenticated principal resolution and
- * database-verified tenant membership on all routes not decorated with @PublicEndpoint().
+ * database-verified tenant membership on tenant-scoped routes.
  */
 @Injectable()
 export class TenantContextGuard implements CanActivate {
@@ -37,9 +42,18 @@ export class TenantContextGuard implements CanActivate {
       return true;
     }
 
+    const isAuthOnly = this.reflector.getAllAndOverride<boolean>(IS_AUTHENTICATED_ONLY_KEY, [
+      executionContext.getHandler(),
+      executionContext.getClass(),
+    ]);
+
+    if (isAuthOnly) {
+      return true;
+    }
+
     const request = executionContext
       .switchToHttp()
-      .getRequest<RequestWithId & RequestWithTenantContext>();
+      .getRequest<RequestWithId & RequestWithTenantContext & RequestWithPrincipal>();
 
     const correlationId =
       request.requestId ?? this.tenantContextService.getCorrelationId() ?? 'unknown';
@@ -55,7 +69,11 @@ export class TenantContextGuard implements CanActivate {
       throw new InvalidTenantSelectionException();
     }
 
-    const principal = await this.principalResolver.resolvePrincipal(request);
+    const principal =
+      request[REQUEST_PRINCIPAL_SYMBOL] !== undefined
+        ? request[REQUEST_PRINCIPAL_SYMBOL]
+        : await this.principalResolver.resolvePrincipal(request);
+
     const hasTenantHeader = typeof rawTenantHeader === 'string';
     const requestedTenantId = typeof rawTenantHeader === 'string' ? rawTenantHeader : undefined;
 
