@@ -9,9 +9,13 @@ import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { normalizeEmail, normalizeTenantSlug } from '../src/database/database.utils.js';
 import { PrismaService } from '../src/database/prisma.service.js';
+import { TenantTransactionService } from '../src/database/tenant-transaction.service.js';
 
 function getIsolatedTestDatabaseUrl(): string {
-  const url = process.env['TEST_DATABASE_URL'] ?? process.env['DATABASE_URL'];
+  const url =
+    process.env['TEST_DATABASE_URL'] ??
+    process.env['MIGRATION_DATABASE_URL'] ??
+    process.env['DATABASE_URL'];
   if (!url) {
     throw new Error(
       'TEST_DATABASE_URL (or DATABASE_URL pointing to a test database) is required for test:db.',
@@ -31,7 +35,23 @@ function getIsolatedTestDatabaseUrl(): string {
 describe('PostgreSQL Schema Integrity, Migrations & Reliability (db-spec)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let tenantTx: TenantTransactionService;
   let databaseUrl: string;
+  const createdMemberships: Array<{ tenantId: string; userId: string }> = [];
+
+  async function cleanupFixtures(): Promise<void> {
+    while (createdMemberships.length > 0) {
+      const pair = createdMemberships.pop();
+      if (!pair) continue;
+      await tenantTx.executeScopedVerificationTransaction(pair, async (tx) => {
+        await tx.tenantMembership.deleteMany({
+          where: { tenantId: pair.tenantId, userId: pair.userId },
+        });
+      });
+    }
+    await prisma.tenant.deleteMany();
+    await prisma.user.deleteMany();
+  }
 
   beforeAll(async () => {
     databaseUrl = getIsolatedTestDatabaseUrl();
@@ -48,7 +68,7 @@ describe('PostgreSQL Schema Integrity, Migrations & Reliability (db-spec)', () =
 
     execFileSync(prismaBin, ['migrate', 'deploy'], {
       cwd: apiRoot,
-      env: { ...process.env, DATABASE_URL: databaseUrl },
+      env: { ...process.env, DATABASE_URL: databaseUrl, MIGRATION_DATABASE_URL: databaseUrl },
       stdio: 'pipe',
     });
 
@@ -61,19 +81,20 @@ describe('PostgreSQL Schema Integrity, Migrations & Reliability (db-spec)', () =
     await app.init();
 
     prisma = app.get(PrismaService);
+    tenantTx = app.get(TenantTransactionService);
   });
 
   beforeEach(async () => {
-    await prisma.tenantMembership.deleteMany();
-    await prisma.tenant.deleteMany();
-    await prisma.user.deleteMany();
+    await cleanupFixtures();
+  });
+
+  afterEach(async () => {
+    await cleanupFixtures();
   });
 
   afterAll(async () => {
-    if (prisma) {
-      await prisma.tenantMembership.deleteMany();
-      await prisma.tenant.deleteMany();
-      await prisma.user.deleteMany();
+    if (prisma && tenantTx) {
+      await cleanupFixtures();
     }
     if (app) {
       await app.close();
@@ -89,7 +110,7 @@ describe('PostgreSQL Schema Integrity, Migrations & Reliability (db-spec)', () =
     expect(response.body.data.ready).toBe(true);
   });
 
-  it('creates Tenant, User, and TenantMembership and enforces uniqueness & FK integrity', async () => {
+  it('creates Tenant, User, and TenantMembership under RLS and enforces uniqueness & FK integrity', async () => {
     const tenant = await prisma.tenant.create({
       data: {
         name: 'Equinix Core Ops',
@@ -107,14 +128,19 @@ describe('PostgreSQL Schema Integrity, Migrations & Reliability (db-spec)', () =
       },
     });
 
-    const membership = await prisma.tenantMembership.create({
-      data: {
-        tenantId: tenant.id,
-        userId: user.id,
-        status: 'ACTIVE',
-        joinedAt: new Date(),
-      },
-    });
+    const membership = await tenantTx.executeScopedVerificationTransaction(
+      { userId: user.id, tenantId: tenant.id },
+      async (tx) =>
+        tx.tenantMembership.create({
+          data: {
+            tenantId: tenant.id,
+            userId: user.id,
+            status: 'ACTIVE',
+            joinedAt: new Date(),
+          },
+        }),
+    );
+    createdMemberships.push({ tenantId: tenant.id, userId: user.id });
 
     expect(membership.tenantId).toBe(tenant.id);
     expect(membership.userId).toBe(user.id);
@@ -135,16 +161,25 @@ describe('PostgreSQL Schema Integrity, Migrations & Reliability (db-spec)', () =
 
     // Duplicate membership rejected (P2002)
     await expect(
-      prisma.tenantMembership.create({
-        data: { tenantId: tenant.id, userId: user.id, status: 'INVITED' },
-      }),
+      tenantTx.executeScopedVerificationTransaction(
+        { userId: user.id, tenantId: tenant.id },
+        async (tx) =>
+          tx.tenantMembership.create({
+            data: { tenantId: tenant.id, userId: user.id, status: 'INVITED' },
+          }),
+      ),
     ).rejects.toMatchObject({ code: 'P2002' });
 
     // Foreign key enforcement for non-existent tenant/user (P2003)
+    const nonExistentTenantId = randomUUID();
     await expect(
-      prisma.tenantMembership.create({
-        data: { tenantId: randomUUID(), userId: user.id, status: 'INVITED' },
-      }),
+      tenantTx.executeScopedVerificationTransaction(
+        { userId: user.id, tenantId: nonExistentTenantId },
+        async (tx) =>
+          tx.tenantMembership.create({
+            data: { tenantId: nonExistentTenantId, userId: user.id, status: 'INVITED' },
+          }),
+      ),
     ).rejects.toMatchObject({ code: 'P2003' });
 
     // Restrict delete prevents deleting tenant while membership exists (P2003)

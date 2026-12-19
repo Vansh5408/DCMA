@@ -1,10 +1,13 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import {
+  extractDatabaseErrorCode,
+  isRlsPolicyViolationError,
   mapDatabaseError,
   normalizeEmail,
   normalizeTenantSlug,
@@ -58,7 +61,42 @@ describe('database.utils', () => {
         ServiceUnavailableException,
       );
       expect(mapDatabaseError({ code: 'P1001' })).toBeInstanceOf(ServiceUnavailableException);
+      expect(mapDatabaseError({ code: '42501' })).toBeInstanceOf(ForbiddenException);
+      expect(mapDatabaseError({ code: '22P02' })).toBeInstanceOf(BadRequestException);
+      expect(
+        mapDatabaseError({
+          code: 'P2010',
+          meta: {
+            driverAdapterError: {
+              cause: { kind: 'postgres', code: '42501', message: 'rls violation' },
+            },
+          },
+        }),
+      ).toBeInstanceOf(ForbiddenException);
+      expect(
+        mapDatabaseError({
+          meta: {
+            driverAdapterError: {
+              cause: { kind: 'TransactionWriteConflict' },
+            },
+          },
+        }),
+      ).toBeInstanceOf(ConflictException);
       expect(mapDatabaseError(new Error('generic'))).toBeNull();
+    });
+
+    it('extracts nested Prisma driver-adapter SQLSTATEs and detects RLS violations', () => {
+      const rlsErr = {
+        code: 'P2010',
+        meta: {
+          driverAdapterError: {
+            cause: { kind: 'postgres', code: '42501' },
+          },
+        },
+      };
+      expect(extractDatabaseErrorCode(rlsErr)).toBe('42501');
+      expect(isRlsPolicyViolationError(rlsErr)).toBe(true);
+      expect(isRlsPolicyViolationError({ code: '23505' })).toBe(false);
     });
   });
 });

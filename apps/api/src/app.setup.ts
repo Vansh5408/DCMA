@@ -6,6 +6,8 @@ import { Logger } from 'nestjs-pino';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { ResponseEnvelopeInterceptor } from './common/interceptors/response-envelope.interceptor.js';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware.js';
+import { createTenantContextMiddleware } from './security/context/tenant-context.middleware.js';
+import { TenantContextService } from './security/context/tenant-context.service.js';
 
 export function configureApp(app: INestApplication): void {
   const configService = app.get(ConfigService);
@@ -15,6 +17,15 @@ export function configureApp(app: INestApplication): void {
 
   app.useLogger(app.get(Logger));
   app.use(requestIdMiddleware);
+
+  try {
+    const tenantContextService = app.get(TenantContextService, { strict: false });
+    if (tenantContextService) {
+      app.use(createTenantContextMiddleware(tenantContextService));
+    }
+  } catch {
+    // Minimal test harnesses without SecurityModule omit tenant request scope binding.
+  }
 
   app.use(
     helmet({
@@ -27,7 +38,7 @@ export function configureApp(app: INestApplication): void {
     origin: corsOrigins,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'X-Tenant-Id'],
     exposedHeaders: ['X-Request-Id'],
   });
 

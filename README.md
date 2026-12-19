@@ -1,8 +1,8 @@
 # DCAM — Data Center Asset Management Platform
 
-> **Current Phase:** **Phase 2 (Prompt 03) — PostgreSQL & Prisma Foundation Implemented**
-> **Implementation Scope:** `pnpm` workspace monorepo, Next.js 16 frontend foundation, NestJS 12 REST API (`/api/v1/health` & `/api/v1/health/ready`), Prisma ORM `7.10.1` (`@prisma/adapter-pg`), initial foundational models (`Tenant`, `User`, `TenantMembership`), shared Zod contracts, strict TypeScript/ESLint/Prettier tooling, Vitest/Jest/Supertest/Playwright QA harnesses, and GitHub Actions CI.
-> **Deferred Scope:** Authentication credentials & RBAC (Phase 3), PostgreSQL RLS tenant-isolation policies, and all 25 business modules (Phases 4–15).
+> **Current Phase:** **Phase 2B (Prompt 04) — Multi-Tenant Security Architecture & PostgreSQL RLS Implemented**
+> **Implementation Scope:** `pnpm` workspace monorepo, Next.js 16 frontend foundation, NestJS 12 REST API (`/api/v1/health` & `/api/v1/health/ready`), Prisma ORM `7.10.1` (`@prisma/adapter-pg`), foundational models (`Tenant`, `User`, `TenantMembership`), `AsyncLocalStorage` tenant context, membership validation, `TenantTransactionService` (`set_config` transaction-local RLS), global fail-closed `TenantContextGuard`, PostgreSQL RLS policies on `tenant_memberships`, least-privilege role separation (`dcam_migrator` vs `dcam_app`), security audit logging foundation, shared Zod contracts, strict TypeScript/ESLint/Prettier tooling, Vitest/Jest/Supertest/Playwright QA harnesses, and GitHub Actions CI.
+> **Deferred Scope:** Authentication credentials/sessions & full RBAC (Phase 3), AuditEvent DB persistence (Phase 11), and all 25 business modules (Phases 4–15).
 
 ---
 
@@ -51,6 +51,10 @@ pnpm test:e2e       # Run Playwright Chromium smoke test (requires `pnpm --filte
 - [DATABASE_MIGRATIONS.md](file:///c:/Users/jinda/Desktop/dcam/docs/architecture/DATABASE_MIGRATIONS.md) — Prisma migration strategy, role separation, and execution commands.
 - [DATABASE_CONVENTIONS.md](file:///c:/Users/jinda/Desktop/dcam/docs/architecture/DATABASE_CONVENTIONS.md) — Modeling conventions, decimal/UTC standards, and NestJS `PrismaService` rules.
 - [FUTURE_DOMAIN_ENTITIES.md](file:///c:/Users/jinda/Desktop/dcam/docs/architecture/FUTURE_DOMAIN_ENTITIES.md) — Conceptual entity map across all 10 future DCAM database domains.
+- [TENANT_ISOLATION.md](file:///c:/Users/jinda/Desktop/dcam/docs/architecture/TENANT_ISOLATION.md) — Multi-tenant isolation boundaries, membership validation, failure handling, and repository rules.
+- [POSTGRESQL_RLS.md](file:///c:/Users/jinda/Desktop/dcam/docs/architecture/POSTGRESQL_RLS.md) — PostgreSQL transaction-local RLS policies, `tenant_memberships` isolation, and future table template.
+- [TENANT_CONTEXT.md](file:///c:/Users/jinda/Desktop/dcam/docs/architecture/TENANT_CONTEXT.md) — `AsyncLocalStorage` tenant context propagation, `AuthenticatedPrincipal` contract, and nested transaction safety.
+- [DATABASE_ROLE_SECURITY.md](file:///c:/Users/jinda/Desktop/dcam/docs/architecture/DATABASE_ROLE_SECURITY.md) — `dcam_migrator` vs `dcam_app` least-privilege PostgreSQL role separation and verification.
 
 ### Phase 0 Enterprise Architecture Foundation (`docs/`)
 

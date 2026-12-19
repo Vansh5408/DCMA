@@ -1,11 +1,14 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 import { LoggerModule } from 'nestjs-pino';
 import type { RequestWithId } from './common/middleware/request-id.middleware.js';
 import { buildAppConfig } from './config/configuration.js';
 import { validateApiEnv } from './config/env.schema.js';
 import { PrismaModule } from './database/prisma.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { TenantContextGuard } from './security/guards/tenant-context.guard.js';
+import { SecurityModule } from './security/security.module.js';
 
 @Module({
   imports: [
@@ -52,7 +55,14 @@ import { HealthModule } from './modules/health/health.module.js';
       },
     }),
     PrismaModule,
+    SecurityModule,
     HealthModule,
+  ],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: TenantContextGuard,
+    },
   ],
 })
 export class AppModule {}

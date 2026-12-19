@@ -6,9 +6,11 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { HealthStatusPayload } from '@dcam/contracts';
+import { PublicEndpoint } from '../../security/decorators/public-endpoint.decorator.js';
 import { HealthService } from './health.service.js';
 
 @ApiTags('Health')
+@PublicEndpoint()
 @Controller('health')
 export class HealthController {
   constructor(private readonly healthService: HealthService) {}
