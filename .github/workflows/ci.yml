@@ -1,0 +1,147 @@
+name: DCAM CI
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint, Typecheck, Unit/API Tests & Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.14.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify environment template hygiene
+        run: pnpm verify:env
+
+      - name: Format check
+        run: pnpm format:check
+
+      - name: Typecheck workspace
+        run: pnpm typecheck
+
+      - name: Lint workspace
+        run: pnpm lint
+
+      - name: Run unit & API integration tests
+        run: pnpm test
+
+      - name: Build packages, API & Web
+        env:
+          NEXT_PUBLIC_APP_NAME: DCAM
+          NEXT_PUBLIC_API_URL: http://localhost:4000
+          NEXT_PUBLIC_WEB_URL: http://localhost:3000
+        run: pnpm build
+
+  database-integration:
+    name: PostgreSQL Migrations & Schema Integrity
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_DB: dcam_test
+          POSTGRES_USER: dcam_ci_migrator
+          POSTGRES_PASSWORD: ci_ephemeral_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U dcam_ci_migrator -d dcam_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.14.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build contracts & generate Prisma client
+        run: pnpm --filter @dcam/contracts build && pnpm --filter @dcam/api prisma:generate
+
+      - name: Verify Prisma migrations deploy & status
+        env:
+          DATABASE_URL: postgresql://dcam_ci_migrator:ci_ephemeral_test_password@127.0.0.1:5432/dcam_test?schema=public
+        run: |
+          pnpm --filter @dcam/api prisma:migrate:deploy
+          pnpm --filter @dcam/api prisma:migrate:status
+
+      - name: Run PostgreSQL integration & transaction tests
+        env:
+          TEST_DATABASE_URL: postgresql://dcam_ci_migrator:ci_ephemeral_test_password@127.0.0.1:5432/dcam_test?schema=public
+        run: pnpm --filter @dcam/api test:db
+
+  e2e:
+    name: Playwright Smoke E2E
+    runs-on: ubuntu-latest
+    needs: quality
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.14.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @dcam/web exec playwright install --with-deps chromium
+
+      - name: Build workspace
+        env:
+          NEXT_PUBLIC_APP_NAME: DCAM
+          NEXT_PUBLIC_API_URL: http://localhost:4000
+          NEXT_PUBLIC_WEB_URL: http://localhost:3000
+        run: pnpm build
+
+      - name: Run Playwright E2E smoke tests
+        env:
+          NEXT_PUBLIC_APP_NAME: DCAM
+          NEXT_PUBLIC_API_URL: http://localhost:4000
+          NEXT_PUBLIC_WEB_URL: http://localhost:3000
+        run: pnpm test:e2e

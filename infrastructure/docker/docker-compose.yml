@@ -1,0 +1,65 @@
+# ==============================================================================
+# DCAM Local Infrastructure Template (Future Phases 2+ — Postgres, Redis, S3)
+#
+# Phase 1 web and API baseline startup does NOT require running these containers.
+# Do NOT reuse local template passwords in staging or production environments.
+# ==============================================================================
+
+services:
+  postgres:
+    image: postgres:17-bookworm
+    container_name: dcam-local-postgres
+    restart: unless-stopped
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dcam_dev}
+      POSTGRES_USER: ${POSTGRES_USER:-dcam_local_migrator}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_only_change_me}
+    volumes:
+      - dcam_pg_data:/var/lib/postgresql/data
+      - ./postgres/init-roles.sql:/docker-entrypoint-initdb.d/01-init-roles.sql:ro
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'pg_isready -U ${POSTGRES_USER:-dcam_local_migrator} -d ${POSTGRES_DB:-dcam_dev}',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: dcam-local-redis
+    restart: unless-stopped
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - dcam_redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  s3:
+    image: minio/minio:latest
+    container_name: dcam-local-s3
+    profiles: ['storage']
+    restart: unless-stopped
+    ports:
+      - '${MINIO_API_PORT:-9000}:9000'
+      - '${MINIO_CONSOLE_PORT:-9001}:9001'
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-dcam_local_s3}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-local_dev_only_change_me}
+    command: server /data --console-address ":9001"
+    volumes:
+      - dcam_minio_data:/data
+
+volumes:
+  dcam_pg_data:
+  dcam_redis_data:
+  dcam_minio_data:

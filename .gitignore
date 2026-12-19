@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+out/
+.next/
+.turbo/
+next-env.d.ts
+apps/api/src/generated/
+
+# Environment & secrets (never ignore .env.example)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Testing & coverage
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Logs & OS artifacts
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Python (reserved services/ai)
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/

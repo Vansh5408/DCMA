@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.next/
+next-env.d.ts
+apps/api/src/generated/
+coverage/
+playwright-report/
+test-results/
+pnpm-lock.yaml

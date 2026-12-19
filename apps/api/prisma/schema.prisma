@@ -1,0 +1,84 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TenantStatus {
+  PROVISIONING
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum MembershipStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+  REVOKED
+}
+
+/// Customer organization using DCAM (root multi-tenant boundary).
+model Tenant {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  name       String       @db.VarChar(200)
+  slug       String       @unique(map: "uq_tenants_slug") @db.VarChar(100)
+  status     TenantStatus @default(ACTIVE)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  archivedAt DateTime?    @map("archived_at") @db.Timestamptz(6)
+
+  memberships TenantMembership[]
+
+  @@index([status], map: "idx_tenants_status")
+  @@index([createdAt], map: "idx_tenants_created_at")
+  @@map("tenants")
+}
+
+/// Global human platform identity (decoupled from auth credentials & MFA/SSO factors).
+model User {
+  id              String     @id @default(uuid(7)) @db.Uuid
+  email           String     @unique(map: "uq_users_email") @db.VarChar(320)
+  displayName     String     @map("display_name") @db.VarChar(150)
+  status          UserStatus @default(PENDING_VERIFICATION)
+  emailVerifiedAt DateTime?  @map("email_verified_at") @db.Timestamptz(6)
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  archivedAt      DateTime?  @map("archived_at") @db.Timestamptz(6)
+
+  memberships TenantMembership[]
+
+  @@index([status], map: "idx_users_status")
+  @@index([createdAt], map: "idx_users_created_at")
+  @@map("users")
+}
+
+/// Connects a User identity to a Tenant organization (RBAC roles deferred to authorization stage).
+model TenantMembership {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  tenantId  String           @map("tenant_id") @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  status    MembershipStatus @default(INVITED)
+  joinedAt  DateTime?        @map("joined_at") @db.Timestamptz(6)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([tenantId, userId], map: "uq_tenant_memberships_tenant_user")
+  @@index([tenantId, status], map: "idx_tenant_memberships_tenant_status")
+  @@index([userId, status], map: "idx_tenant_memberships_user_status")
+  @@map("tenant_memberships")
+}

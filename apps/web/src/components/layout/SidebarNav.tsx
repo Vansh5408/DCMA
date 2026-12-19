@@ -1,0 +1,81 @@
+import { Layers, Server, ShieldCheck } from 'lucide-react';
+import Link from 'next/link';
+import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
+
+export interface NavItem {
+  label: string;
+  href: string;
+  active?: boolean;
+  plannedPhase?: string;
+}
+
+const FOUNDATION_NAV_ITEMS: NavItem[] = [
+  { label: 'Foundation Status', href: '/', active: true },
+  { label: 'Sites & Floor Plans', href: '#planned-facilities', plannedPhase: 'Phase 4–5' },
+  { label: 'Rack Engine & Assets', href: '#planned-racks', plannedPhase: 'Phase 5–6' },
+  { label: 'Security & IAM', href: '#planned-iam', plannedPhase: 'Phase 3' },
+];
+
+export function SidebarNav({ appName, onNavigate }: { appName: string; onNavigate?: () => void }) {
+  return (
+    <div className="flex h-full flex-col bg-[var(--sidebar-bg)] text-[var(--sidebar-fg)]">
+      <div className="flex h-14 items-center gap-2.5 border-b border-[var(--sidebar-border)] px-4">
+        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-sky-500/20 text-sky-300">
+          <Server className="h-4 w-4" />
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold tracking-wide">{appName}</p>
+          <p className="truncate text-[11px] text-slate-400">Enterprise Platform</p>
+        </div>
+      </div>
+
+      <div className="flex-1 space-y-1 p-3">
+        <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          Workspace Navigation
+        </p>
+        {FOUNDATION_NAV_ITEMS.map((item) =>
+          item.plannedPhase ? (
+            <div
+              key={item.label}
+              aria-disabled="true"
+              className="flex items-center justify-between rounded-md px-2.5 py-2 text-xs text-slate-400/70"
+            >
+              <span className="flex items-center gap-2">
+                <Layers className="h-3.5 w-3.5" />
+                {item.label}
+              </span>
+              <Badge
+                variant="muted"
+                className="border-slate-700 bg-slate-800 text-[10px] text-slate-300"
+              >
+                {item.plannedPhase}
+              </Badge>
+            </div>
+          ) : (
+            <Link
+              key={item.label}
+              href={item.href}
+              onClick={onNavigate}
+              className={cn(
+                'flex items-center justify-between rounded-md px-2.5 py-2 text-sm font-medium transition-colors',
+                item.active
+                  ? 'bg-sky-500/15 text-sky-200'
+                  : 'text-slate-300 hover:bg-slate-800 hover:text-white',
+              )}
+            >
+              <span className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4" />
+                {item.label}
+              </span>
+            </Link>
+          ),
+        )}
+      </div>
+
+      <div className="border-t border-[var(--sidebar-border)] p-3 text-xs text-slate-400">
+        Phase 1 Foundation Shell
+      </div>
+    </div>
+  );
+}
