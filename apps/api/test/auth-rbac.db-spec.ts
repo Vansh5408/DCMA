@@ -116,21 +116,10 @@ describe('PostgreSQL AuthN, Refresh Rotation & Tenant-Scoped RBAC RLS (db-spec)'
         await client.query('REVOKE CREATE ON SCHEMA public FROM PUBLIC;');
         await client.query('GRANT USAGE ON SCHEMA public TO dcam_app;');
         await client.query(
-          'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "tenants", "users", "tenant_memberships", "user_credentials", "auth_sessions", "refresh_tokens", "password_reset_tokens", "email_verification_tokens", "roles", "role_permissions", "membership_roles" TO dcam_app;',
+          'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "tenants", "organization_settings", "users", "tenant_memberships", "user_credentials", "auth_sessions", "refresh_tokens", "password_reset_tokens", "email_verification_tokens", "roles", "role_permissions", "membership_roles" TO dcam_app;',
         );
         await client.query('GRANT SELECT ON TABLE "permissions" TO dcam_app;');
-        await client.query(
-          'GRANT EXECUTE ON FUNCTION public.dcam_current_setting_uuid(TEXT) TO dcam_app;',
-        );
-        await client.query(
-          'GRANT EXECUTE ON FUNCTION public.dcam_is_owner_auth_lookup() TO dcam_app;',
-        );
-        await client.query(
-          'GRANT EXECUTE ON FUNCTION public.dcam_list_authenticated_user_memberships() TO dcam_app;',
-        );
-        await client.query(
-          'GRANT EXECUTE ON FUNCTION public.dcam_verify_tenant_membership_in_active_tenant(UUID) TO dcam_app;',
-        );
+        await client.query('GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO dcam_app;');
         await client.query('REVOKE ALL ON TABLE "_prisma_migrations" FROM dcam_app;');
       } finally {
         client.release();
@@ -166,6 +155,8 @@ describe('PostgreSQL AuthN, Refresh Rotation & Tenant-Scoped RBAC RLS (db-spec)'
 
   async function resetNonCatalogTables(): Promise<void> {
     await migrationPool.query(`
+      UPDATE "tenants" SET "owner_membership_id" = NULL;
+      DELETE FROM "organization_settings";
       DELETE FROM "membership_roles";
       DELETE FROM "role_permissions" WHERE "tenant_id" IS NOT NULL;
       DELETE FROM "roles" WHERE "is_system_role" = false;
@@ -235,12 +226,16 @@ describe('PostgreSQL AuthN, Refresh Rotation & Tenant-Scoped RBAC RLS (db-spec)'
   it('executes full PostgreSQL auth, concurrent refresh reuse protection, tenant switching, and RLS-enforced RBAC', async () => {
     const server = runtimeApp.getHttpServer() as App;
 
-    const tenantA = await runtimePrisma.tenant.create({
-      data: { name: 'DB Alpha DC', slug: 'db-alpha-dc', status: 'ACTIVE' },
-    });
-    const tenantB = await runtimePrisma.tenant.create({
-      data: { name: 'DB Beta DC', slug: 'db-beta-dc', status: 'ACTIVE' },
-    });
+    const tenantAId = randomUUID();
+    const tenantBId = randomUUID();
+    await migrationPool.query(
+      `INSERT INTO "tenants" ("id", "name", "slug", "status", "created_at", "updated_at")
+       VALUES ($1, 'DB Alpha DC', 'db-alpha-dc', 'ACTIVE', NOW(), NOW()),
+              ($2, 'DB Beta DC', 'db-beta-dc', 'ACTIVE', NOW(), NOW())`,
+      [tenantAId, tenantBId],
+    );
+    const tenantA = { id: tenantAId };
+    const tenantB = { id: tenantBId };
 
     // Register & verify user via real HTTP + PostgreSQL.
     const regRes = await request(server)

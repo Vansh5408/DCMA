@@ -2,9 +2,9 @@
 
 import { Bell, Menu } from 'lucide-react';
 import Link from 'next/link';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useOptionalAuth } from '@/features/auth/AuthProvider';
+import { OrganizationSwitcher } from '@/features/organizations/components/OrganizationSwitcher';
 import { type BreadcrumbItem, Breadcrumbs } from './Breadcrumbs';
 
 export function TopNav({
@@ -17,8 +17,6 @@ export function TopNav({
   onOpenSystemDialog?: () => void;
 }) {
   const { status, authState } = useOptionalAuth();
-  const activeMembership =
-    authState?.memberships.find((m) => m.tenantId === authState.activeTenantId) ?? null;
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-card px-4 sm:px-6">
@@ -38,9 +36,7 @@ export function TopNav({
       <div className="flex items-center gap-2">
         {status === 'authenticated' && authState ? (
           <>
-            <Badge variant="healthy">
-              {activeMembership ? activeMembership.tenantName : 'No Tenant Selected'}
-            </Badge>
+            <OrganizationSwitcher />
             <Link
               href="/account"
               className="hidden rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted sm:inline-block"

@@ -2,11 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   ALL_PERMISSION_KEYS,
   ApiErrorResponseSchema,
+  CreateOrganizationRequestSchema,
   DCAM_PERMISSION_CATALOG,
   ERROR_CODES,
   HealthApiResponseSchema,
+  OrganizationSlugInputSchema,
   RegisterRequestSchema,
   SYSTEM_ROLE_TEMPLATES,
+  UpdateOrganizationSettingsRequestSchema,
+  isValidIanaTimezone,
+  normalizeOrganizationSlug,
 } from '../index';
 
 describe('DCAM Shared Contracts', () => {
@@ -77,5 +82,32 @@ describe('DCAM Shared Contracts', () => {
         expect(keySet.has(perm)).toBe(true);
       }
     }
+  });
+
+  it('validates organization onboarding contracts, reserved slugs, and timezones', () => {
+    expect(normalizeOrganizationSlug('  Equinix Metro DC #01  ')).toBe('equinix-metro-dc-01');
+    expect(OrganizationSlugInputSchema.safeParse('admin').success).toBe(false);
+    expect(OrganizationSlugInputSchema.safeParse('acme-dc-ops').success).toBe(true);
+
+    expect(isValidIanaTimezone('America/New_York')).toBe(true);
+    expect(isValidIanaTimezone('Mars/Olympus')).toBe(false);
+
+    const parsed = CreateOrganizationRequestSchema.safeParse({
+      name: 'Acme Colocation Group',
+      organizationType: 'COLOCATION_PROVIDER',
+      organizationCode: 'acme_dc1',
+      country: 'United States',
+      timezone: 'America/New_York',
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.organizationCode).toBe('ACME_DC1');
+    }
+
+    const badSettings = UpdateOrganizationSettingsRequestSchema.safeParse({
+      timezone: 'Invalid/Zone',
+      defaultCurrency: 'USD',
+    });
+    expect(badSettings.success).toBe(false);
   });
 });

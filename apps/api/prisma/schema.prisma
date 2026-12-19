@@ -40,23 +40,52 @@ enum RoleScope {
   TENANT
 }
 
+enum OrganizationType {
+  COLOCATION_PROVIDER
+  MANAGED_SERVICE_PROVIDER
+  ENTERPRISE_IT
+  CORPORATE_DATA_CENTER
+  HOSTING_PROVIDER
+  FINANCIAL_INSTITUTION
+  HEALTHCARE_INFRASTRUCTURE
+  OTHER
+}
+
 /// Customer organization using DCAM (root multi-tenant boundary).
 model Tenant {
-  id         String       @id @default(uuid(7)) @db.Uuid
-  name       String       @db.VarChar(200)
-  slug       String       @unique(map: "uq_tenants_slug") @db.VarChar(100)
-  status     TenantStatus @default(ACTIVE)
-  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
-  archivedAt DateTime?    @map("archived_at") @db.Timestamptz(6)
+  id                String           @id @default(uuid(7)) @db.Uuid
+  name              String           @db.VarChar(200)
+  slug              String           @unique(map: "uq_tenants_slug") @db.VarChar(100)
+  legalName         String?          @map("legal_name") @db.VarChar(250)
+  organizationCode  String?          @map("organization_code") @db.VarChar(40)
+  organizationType  OrganizationType @default(ENTERPRISE_IT) @map("organization_type")
+  logoUrl           String?          @map("logo_url") @db.VarChar(500)
+  description       String?          @db.VarChar(1000)
+  primaryEmail      String?          @map("primary_email") @db.VarChar(320)
+  contactPhone      String?          @map("contact_phone") @db.VarChar(40)
+  website           String?          @db.VarChar(300)
+  country           String?          @db.VarChar(100)
+  state             String?          @db.VarChar(100)
+  city              String?          @db.VarChar(100)
+  postalCode        String?          @map("postal_code") @db.VarChar(30)
+  businessAddress   String?          @map("business_address") @db.VarChar(500)
+  status            TenantStatus     @default(ACTIVE)
+  ownerMembershipId String?          @unique(map: "uq_tenants_owner_membership") @map("owner_membership_id") @db.Uuid
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  suspendedAt       DateTime?        @map("suspended_at") @db.Timestamptz(6)
+  archivedAt        DateTime?        @map("archived_at") @db.Timestamptz(6)
 
+  ownerMembership TenantMembership?     @relation("OrganizationOwnerMembership", fields: [ownerMembershipId, id], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
   memberships     TenantMembership[]
+  settings        OrganizationSettings?
   authSessions    AuthSession[]
   roles           Role[]
   rolePermissions RolePermission[]
   membershipRoles MembershipRole[]
 
   @@index([status], map: "idx_tenants_status")
+  @@index([organizationType], map: "idx_tenants_org_type")
   @@index([createdAt], map: "idx_tenants_created_at")
   @@map("tenants")
 }
@@ -113,6 +142,7 @@ model TenantMembership {
 
   tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   user            User             @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  ownedTenants    Tenant[]         @relation("OrganizationOwnerMembership")
   membershipRoles MembershipRole[]
 
   @@unique([tenantId, userId], map: "uq_tenant_memberships_tenant_user")
@@ -275,4 +305,24 @@ model MembershipRole {
   @@index([tenantId, membershipId], map: "idx_membership_roles_tenant_membership")
   @@index([tenantId, roleId], map: "idx_membership_roles_tenant_role")
   @@map("membership_roles")
+}
+
+/// Tenant-scoped regional, display, and operational organization settings protected by RLS.
+model OrganizationSettings {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  tenantId        String   @unique(map: "uq_organization_settings_tenant_id") @map("tenant_id") @db.Uuid
+  timezone        String   @default("UTC") @db.VarChar(64)
+  defaultLocale   String   @default("en-US") @map("default_locale") @db.VarChar(35)
+  defaultCurrency String   @default("USD") @map("default_currency") @db.Char(3)
+  dateFormat      String   @default("YYYY-MM-DD") @map("date_format") @db.VarChar(20)
+  powerUnit       String   @default("kW") @map("power_unit") @db.VarChar(10)
+  temperatureUnit String   @default("C") @map("temperature_unit") @db.VarChar(10)
+  weekStartsOn    String   @default("MONDAY") @map("week_starts_on") @db.VarChar(10)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([tenantId], map: "idx_organization_settings_tenant_id")
+  @@map("organization_settings")
 }

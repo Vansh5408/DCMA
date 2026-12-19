@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { Controller, ForbiddenException, Get, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -97,7 +97,24 @@ describe('PostgreSQL Row-Level Security & Least-Privilege Role Isolation (db-spe
     return row.id;
   }
 
+  async function seedTenantFixture(params: {
+    name: string;
+    slug: string;
+    status: 'ACTIVE' | 'SUSPENDED' | 'PROVISIONING' | 'ARCHIVED';
+  }): Promise<{ id: string; name: string; slug: string }> {
+    const id = randomUUID();
+    const res = await migrationPool.query<{ id: string; name: string; slug: string }>(
+      `INSERT INTO "tenants" ("id", "name", "slug", "status", "created_at", "updated_at")
+       VALUES ($1, $2, $3, $4::"TenantStatus", NOW(), NOW())
+       RETURNING "id", "name", "slug"`,
+      [id, params.name, params.slug, params.status],
+    );
+    return res.rows[0]!;
+  }
+
   async function cleanupFixtures(): Promise<void> {
+    await migrationPool.query('UPDATE "tenants" SET "owner_membership_id" = NULL');
+    await migrationPool.query('DELETE FROM "organization_settings"');
     while (createdMembershipPairs.length > 0) {
       const pair = createdMembershipPairs.pop();
       if (!pair) continue;
@@ -161,7 +178,7 @@ describe('PostgreSQL Row-Level Security & Least-Privilege Role Isolation (db-spe
         await client.query('REVOKE CREATE ON SCHEMA public FROM PUBLIC;');
         await client.query('GRANT USAGE ON SCHEMA public TO dcam_app;');
         await client.query(
-          'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "tenants", "users", "tenant_memberships", "user_credentials", "auth_sessions", "refresh_tokens", "password_reset_tokens", "email_verification_tokens", "roles", "role_permissions", "membership_roles" TO dcam_app;',
+          'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "tenants", "organization_settings", "users", "tenant_memberships", "user_credentials", "auth_sessions", "refresh_tokens", "password_reset_tokens", "email_verification_tokens", "roles", "role_permissions", "membership_roles" TO dcam_app;',
         );
         await client.query('GRANT SELECT ON TABLE "permissions" TO dcam_app;');
         await client.query(
@@ -176,6 +193,13 @@ describe('PostgreSQL Row-Level Security & Least-Privilege Role Isolation (db-spe
         await client.query(
           'GRANT EXECUTE ON FUNCTION public.dcam_verify_tenant_membership_in_active_tenant(UUID) TO dcam_app;',
         );
+        await client.query(
+          'GRANT EXECUTE ON FUNCTION public.dcam_is_owner_org_provisioning() TO dcam_app;',
+        );
+        await client.query(
+          'GRANT EXECUTE ON FUNCTION public.dcam_check_organization_slug_available(TEXT) TO dcam_app;',
+        );
+        await client.query('GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO dcam_app;');
         await client.query('REVOKE ALL ON TABLE "_prisma_migrations" FROM dcam_app;');
       } finally {
         client.release();
@@ -293,11 +317,15 @@ describe('PostgreSQL Row-Level Security & Least-Privilege Role Isolation (db-spe
   });
 
   it('enforces complete PostgreSQL RLS read/write/update/delete isolation between Tenant A and Tenant B', async () => {
-    const tenantA = await runtimePrisma.tenant.create({
-      data: { name: 'Tenant Alpha', slug: 'tenant-alpha-rls', status: 'ACTIVE' },
+    const tenantA = await seedTenantFixture({
+      name: 'Tenant Alpha',
+      slug: 'tenant-alpha-rls',
+      status: 'ACTIVE',
     });
-    const tenantB = await runtimePrisma.tenant.create({
-      data: { name: 'Tenant Beta', slug: 'tenant-beta-rls', status: 'ACTIVE' },
+    const tenantB = await seedTenantFixture({
+      name: 'Tenant Beta',
+      slug: 'tenant-beta-rls',
+      status: 'ACTIVE',
     });
 
     const userA = await runtimePrisma.user.create({
@@ -473,11 +501,15 @@ describe('PostgreSQL Row-Level Security & Least-Privilege Role Isolation (db-spe
   });
 
   it('prevents pool leakage after rollback and isolates concurrent tenant transactions', async () => {
-    const tenantA = await runtimePrisma.tenant.create({
-      data: { name: 'Pool Alpha', slug: 'pool-alpha', status: 'ACTIVE' },
+    const tenantA = await seedTenantFixture({
+      name: 'Pool Alpha',
+      slug: 'pool-alpha',
+      status: 'ACTIVE',
     });
-    const tenantB = await runtimePrisma.tenant.create({
-      data: { name: 'Pool Beta', slug: 'pool-beta', status: 'ACTIVE' },
+    const tenantB = await seedTenantFixture({
+      name: 'Pool Beta',
+      slug: 'pool-beta',
+      status: 'ACTIVE',
     });
 
     const userA = await runtimePrisma.user.create({
@@ -592,11 +624,15 @@ describe('PostgreSQL Row-Level Security & Least-Privilege Role Isolation (db-spe
   });
 
   it('enforces real PostgreSQL membership validation & RLS through protected NestJS HTTP endpoints', async () => {
-    const tenantA = await runtimePrisma.tenant.create({
-      data: { name: 'HTTP Alpha', slug: 'http-alpha', status: 'ACTIVE' },
+    const tenantA = await seedTenantFixture({
+      name: 'HTTP Alpha',
+      slug: 'http-alpha',
+      status: 'ACTIVE',
     });
-    const tenantB = await runtimePrisma.tenant.create({
-      data: { name: 'HTTP Beta', slug: 'http-beta', status: 'ACTIVE' },
+    const tenantB = await seedTenantFixture({
+      name: 'HTTP Beta',
+      slug: 'http-beta',
+      status: 'ACTIVE',
     });
 
     const userMulti = await runtimePrisma.user.create({

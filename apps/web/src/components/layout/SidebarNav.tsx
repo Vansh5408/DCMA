@@ -1,6 +1,6 @@
 'use client';
 
-import { KeyRound, Layers, Lock, Server, ShieldCheck, UserPlus } from 'lucide-react';
+import { Building2, KeyRound, Layers, Lock, Server, ShieldCheck, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
@@ -16,6 +16,7 @@ export interface NavItem {
 
 const CORE_NAV_ITEMS: NavItem[] = [
   { label: 'Foundation Status', href: '/' },
+  { label: 'Organizations', href: '/organizations' },
   { label: 'Account & Security', href: '/account' },
 ];
 
@@ -48,7 +49,7 @@ const PLANNED_PERMISSION_GATED_ITEMS: NavItem[] = [
 
 export function SidebarNav({ appName, onNavigate }: { appName: string; onNavigate?: () => void }) {
   const pathname = usePathname();
-  const { status, hasPermission } = useOptionalAuth();
+  const { status, authState, hasPermission } = useOptionalAuth();
 
   const visibleModuleItems =
     status === 'authenticated'
@@ -75,7 +76,10 @@ export function SidebarNav({ appName, onNavigate }: { appName: string; onNavigat
         </p>
 
         {CORE_NAV_ITEMS.map((item) => {
-          const isActive = pathname === item.href;
+          const isActive =
+            item.href === '/'
+              ? pathname === '/'
+              : pathname === item.href || Boolean(pathname?.startsWith(`${item.href}/`));
           return (
             <Link
               key={item.label}
@@ -89,12 +93,36 @@ export function SidebarNav({ appName, onNavigate }: { appName: string; onNavigat
               )}
             >
               <span className="flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4" />
+                {item.href === '/organizations' ? (
+                  <Building2 className="h-4 w-4" />
+                ) : (
+                  <ShieldCheck className="h-4 w-4" />
+                )}
                 {item.label}
               </span>
             </Link>
           );
         })}
+
+        {status === 'authenticated' &&
+        authState?.activeTenantId &&
+        (hasPermission('organization:update') || hasPermission('organization:settings:manage')) ? (
+          <Link
+            href={`/organizations/${authState.activeTenantId}/settings`}
+            onClick={onNavigate}
+            className={cn(
+              'flex items-center justify-between rounded-md px-2.5 py-2 text-sm font-medium transition-colors',
+              pathname?.includes('/settings')
+                ? 'bg-sky-500/15 text-sky-200'
+                : 'text-slate-300 hover:bg-slate-800 hover:text-white',
+            )}
+          >
+            <span className="flex items-center gap-2">
+              <Building2 className="h-4 w-4" />
+              Organization Settings
+            </span>
+          </Link>
+        ) : null}
 
         {status !== 'authenticated' ? (
           <div className="space-y-1 pt-2">
