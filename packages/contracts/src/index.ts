@@ -1,5 +1,7 @@
 export * from './api-response.js';
 export * from './auth.js';
+export * from './floor-plan-geometry.js';
+export * from './floor-plans.js';
 export * from './health.js';
 export * from './iam.js';
 export * from './organizations.js';

@@ -109,6 +109,43 @@ enum RowOrientation {
   COLD_AISLE_CONTAINMENT
 }
 
+enum FloorPlanStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum FloorPlanVersionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum FloorPlanMeasurementUnit {
+  METERS
+  FEET
+}
+
+enum FloorPlanElementType {
+  ROOM
+  WALL
+  DOOR
+  WINDOW
+  COLUMN
+  AISLE
+  RESTRICTED_ZONE
+  UTILITY_ZONE
+  ANNOTATION
+  ROW_OUTLINE
+}
+
+enum FloorPlanShapeType {
+  RECTANGLE
+  POLYGON
+  LINE
+  POINT
+}
+
 /// Customer organization using DCAM (root multi-tenant boundary).
 model Tenant {
   id                String           @id @default(uuid(7)) @db.Uuid
@@ -150,6 +187,9 @@ model Tenant {
   rooms                     Room[]
   facilityRows              FacilityRow[]
   membershipSiteAssignments MembershipSiteAssignment[]
+  floorPlans                FloorPlan[]
+  floorPlanVersions         FloorPlanVersion[]
+  floorPlanElements         FloorPlanElement[]
 
   @@index([status], map: "idx_tenants_status")
   @@index([organizationType], map: "idx_tenants_org_type")
@@ -577,9 +617,10 @@ model Floor {
   createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  building Building @relation(fields: [buildingId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
-  rooms    Room[]
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  building   Building           @relation(fields: [buildingId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  rooms      Room[]
+  floorPlans FloorPlan[]
 
   @@unique([id, tenantId], map: "uq_floors_id_tenant")
   @@unique([buildingId, floorCode], map: "uq_floors_building_code")
@@ -605,9 +646,10 @@ model Room {
   createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  floor  Floor         @relation(fields: [floorId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
-  rows   FacilityRow[]
+  tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  floor             Floor              @relation(fields: [floorId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  rows              FacilityRow[]
+  floorPlanElements FloorPlanElement[]
 
   @@unique([id, tenantId], map: "uq_rooms_id_tenant")
   @@unique([floorId, roomCode], map: "uq_rooms_floor_code")
@@ -631,8 +673,9 @@ model FacilityRow {
   createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  room   Room   @relation(fields: [roomId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  room              Room               @relation(fields: [roomId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  floorPlanElements FloorPlanElement[]
 
   @@unique([id, tenantId], map: "uq_facility_rows_id_tenant")
   @@unique([roomId, rowCode], map: "uq_facility_rows_room_code")
@@ -658,4 +701,107 @@ model MembershipSiteAssignment {
   @@index([tenantId, membershipId], map: "idx_membership_site_assignments_tenant_member")
   @@index([tenantId, siteId], map: "idx_membership_site_assignments_tenant_site")
   @@map("membership_site_assignments")
+}
+
+/// Named 2D spatial floor plan attached to an existing Floor within the same tenant boundary.
+/// Canonical coordinates and dimensions are always stored in meters; `measurementUnit` controls display preference.
+model FloorPlan {
+  id                 String                   @id @default(uuid(7)) @db.Uuid
+  tenantId           String                   @map("tenant_id") @db.Uuid
+  floorId            String                   @map("floor_id") @db.Uuid
+  name               String                   @db.VarChar(180)
+  description        String?                  @db.VarChar(1000)
+  status             FloorPlanStatus          @default(DRAFT)
+  measurementUnit    FloorPlanMeasurementUnit @default(METERS) @map("measurement_unit")
+  widthMeters        Decimal                  @map("width_meters") @db.Decimal(10, 3)
+  heightMeters       Decimal                  @map("height_meters") @db.Decimal(10, 3)
+  gridSizeMeters     Decimal                  @default(1.000) @map("grid_size_meters") @db.Decimal(6, 3)
+  publishedVersionId String?                  @unique(map: "uq_floor_plans_published_version") @map("published_version_id") @db.Uuid
+  createdByUserId    String?                  @map("created_by_user_id") @db.Uuid
+  updatedByUserId    String?                  @map("updated_by_user_id") @db.Uuid
+  archivedAt         DateTime?                @map("archived_at") @db.Timestamptz(6)
+  createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant           Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  floor            Floor              @relation(fields: [floorId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  versions         FloorPlanVersion[] @relation("FloorPlanVersions")
+  publishedVersion FloorPlanVersion?  @relation("FloorPlanPublishedVersion", fields: [publishedVersionId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([id, tenantId], map: "uq_floor_plans_id_tenant")
+  @@unique([floorId, name], map: "uq_floor_plans_floor_name")
+  @@unique([publishedVersionId, tenantId], map: "uq_floor_plans_pub_version_tenant")
+  @@index([tenantId], map: "idx_floor_plans_tenant_id")
+  @@index([floorId], map: "idx_floor_plans_floor_id")
+  @@index([tenantId, floorId, status], map: "idx_floor_plans_tenant_floor_status")
+  @@map("floor_plans")
+}
+
+/// Versioned snapshot of a FloorPlan with immutable published history and optimistic concurrency `revision`.
+model FloorPlanVersion {
+  id                String                 @id @default(uuid(7)) @db.Uuid
+  tenantId          String                 @map("tenant_id") @db.Uuid
+  floorPlanId       String                 @map("floor_plan_id") @db.Uuid
+  versionNumber     Int                    @map("version_number")
+  status            FloorPlanVersionStatus @default(DRAFT)
+  revision          Int                    @default(1)
+  description       String?                @db.VarChar(1000)
+  sourceVersionId   String?                @map("source_version_id") @db.Uuid
+  createdByUserId   String?                @map("created_by_user_id") @db.Uuid
+  updatedByUserId   String?                @map("updated_by_user_id") @db.Uuid
+  publishedByUserId String?                @map("published_by_user_id") @db.Uuid
+  createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  publishedAt       DateTime?              @map("published_at") @db.Timestamptz(6)
+  archivedAt        DateTime?              @map("archived_at") @db.Timestamptz(6)
+
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  floorPlan    FloorPlan          @relation("FloorPlanVersions", fields: [floorPlanId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  publishedFor FloorPlan?         @relation("FloorPlanPublishedVersion")
+  elements     FloorPlanElement[]
+
+  @@unique([id, tenantId], map: "uq_floor_plan_versions_id_tenant")
+  @@unique([floorPlanId, versionNumber], map: "uq_floor_plan_versions_plan_ver")
+  @@index([tenantId], map: "idx_floor_plan_versions_tenant_id")
+  @@index([floorPlanId], map: "idx_floor_plan_versions_plan_id")
+  @@index([versionNumber], map: "idx_floor_plan_versions_version_number")
+  @@index([tenantId, floorPlanId, status], map: "idx_floor_plan_versions_tenant_plan_status")
+  @@map("floor_plan_versions")
+}
+
+/// Visual spatial object placed inside a FloorPlanVersion using canonical meter coordinates.
+model FloorPlanElement {
+  id                 String               @id @default(uuid(7)) @db.Uuid
+  tenantId           String               @map("tenant_id") @db.Uuid
+  floorPlanVersionId String               @map("floor_plan_version_id") @db.Uuid
+  roomId             String?              @map("room_id") @db.Uuid
+  rowId              String?              @map("row_id") @db.Uuid
+  elementType        FloorPlanElementType @map("element_type")
+  shapeType          FloorPlanShapeType   @map("shape_type")
+  name               String               @db.VarChar(180)
+  x                  Decimal              @db.Decimal(10, 3)
+  y                  Decimal              @db.Decimal(10, 3)
+  width              Decimal              @db.Decimal(10, 3)
+  height             Decimal              @db.Decimal(10, 3)
+  rotation           Decimal              @default(0) @db.Decimal(7, 3)
+  geometryJson       Json?                @map("geometry_json")
+  layer              String               @default("FACILITY") @db.VarChar(40)
+  zIndex             Int                  @default(0) @map("z_index")
+  isVisible          Boolean              @default(true) @map("is_visible")
+  isLocked           Boolean              @default(false) @map("is_locked")
+  metadataJson       Json?                @map("metadata_json")
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant           Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  floorPlanVersion FloorPlanVersion @relation(fields: [floorPlanVersionId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  room             Room?            @relation(fields: [roomId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  row              FacilityRow?     @relation(fields: [rowId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([tenantId], map: "idx_floor_plan_elements_tenant_id")
+  @@index([floorPlanVersionId], map: "idx_floor_plan_elements_version_id")
+  @@index([roomId], map: "idx_floor_plan_elements_room_id")
+  @@index([rowId], map: "idx_floor_plan_elements_row_id")
+  @@index([tenantId, floorPlanVersionId, zIndex], map: "idx_floor_plan_elements_tenant_ver_z")
+  @@map("floor_plan_elements")
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { cn } from '@/lib/utils';
 import type { BreadcrumbItem } from './Breadcrumbs';
 import { SidebarNav } from './SidebarNav';
 import { TopNav } from './TopNav';
@@ -9,11 +10,13 @@ export function AppShell({
   appName,
   breadcrumbs,
   onOpenSystemDialog,
+  mainClassName,
   children,
 }: {
   appName: string;
   breadcrumbs: BreadcrumbItem[];
   onOpenSystemDialog?: () => void;
+  mainClassName?: string;
   children: React.ReactNode;
 }) {
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
@@ -43,7 +46,9 @@ export function AppShell({
           onToggleMobileNav={() => setMobileNavOpen((prev) => !prev)}
           onOpenSystemDialog={onOpenSystemDialog}
         />
-        <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">{children}</main>
+        <main className={cn('mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6', mainClassName)}>
+          {children}
+        </main>
       </div>
     </div>
   );

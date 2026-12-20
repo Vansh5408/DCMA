@@ -8,6 +8,7 @@ import { validateApiEnv } from './config/env.schema.js';
 import { PrismaModule } from './database/prisma.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { FacilitiesModule } from './modules/facilities/facilities.module.js';
+import { FloorPlansModule } from './modules/floor-plans/floor-plans.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { IamModule } from './modules/iam/iam.module.js';
 import { OrganizationsModule } from './modules/organizations/organizations.module.js';
@@ -68,6 +69,7 @@ import { SecurityModule } from './security/security.module.js';
     RbacModule,
     IamModule,
     FacilitiesModule,
+    FloorPlansModule,
     HealthModule,
   ],
   providers: [

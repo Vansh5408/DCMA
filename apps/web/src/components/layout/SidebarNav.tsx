@@ -6,6 +6,7 @@ import {
   Layers,
   Lock,
   MailCheck,
+  Map,
   MapPin,
   Server,
   Shield,
@@ -34,15 +35,9 @@ const CORE_NAV_ITEMS: NavItem[] = [
 
 const PLANNED_PERMISSION_GATED_ITEMS: NavItem[] = [
   {
-    label: 'Floor Plans',
-    href: '#planned-floor-plans',
-    plannedPhase: 'Phase 5',
-    requiredPermission: 'floor_plans:read',
-  },
-  {
     label: 'Rack Engine & Assets',
     href: '#planned-racks',
-    plannedPhase: 'Phase 5–6',
+    plannedPhase: 'Phase 6',
     requiredPermission: 'racks:read',
   },
   {
@@ -144,6 +139,26 @@ export function SidebarNav({ appName, onNavigate }: { appName: string; onNavigat
             <span className="flex items-center gap-2">
               <MapPin className="h-4 w-4" />
               Sites &amp; Facilities
+            </span>
+          </Link>
+        ) : null}
+
+        {status === 'authenticated' &&
+        authState?.activeTenantId &&
+        hasPermission('floor_plans:read') ? (
+          <Link
+            href="/floor-plans"
+            onClick={onNavigate}
+            className={cn(
+              'flex items-center justify-between rounded-md px-2.5 py-2 text-sm font-medium transition-colors',
+              pathname === '/floor-plans' || Boolean(pathname?.startsWith('/floor-plans/'))
+                ? 'bg-sky-500/15 text-sky-200'
+                : 'text-slate-300 hover:bg-slate-800 hover:text-white',
+            )}
+          >
+            <span className="flex items-center gap-2">
+              <Map className="h-4 w-4" />
+              Floor Plans
             </span>
           </Link>
         ) : null}

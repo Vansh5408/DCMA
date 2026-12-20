@@ -1,10 +1,14 @@
 'use client';
 
 import {
+  type CreateFloorPlanFormInput,
+  type CreateFloorPlanRequest,
+  CreateFloorPlanRequestSchema,
   type CreateRoomFormInput,
   type CreateRoomRequest,
   CreateRoomRequestSchema,
   FACILITY_ENTITY_STATUSES,
+  FLOOR_PLAN_MEASUREMENT_UNITS,
   type FacilityEntityStatus,
   ROOM_TYPES,
   ROOM_TYPE_LABELS,
@@ -14,8 +18,9 @@ import {
 } from '@dcam/contracts';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, DoorOpen, Layers, Pencil, Plus, Search } from 'lucide-react';
+import { ArrowLeft, DoorOpen, Layers, Map as MapIcon, Pencil, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import * as React from 'react';
 import { useForm } from 'react-hook-form';
 import { type z } from 'zod';
@@ -43,6 +48,11 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useOptionalAuth } from '@/features/auth/AuthProvider';
+import {
+  createFloorPlan,
+  fetchFloorPlans,
+  floorPlanKeys,
+} from '@/features/floor-plans/floor-plans-api';
 import { ApiClientError } from '@/lib/api-client';
 import {
   createRoom,
@@ -71,6 +81,7 @@ export function FloorDetailView({
   buildingId: string;
   floorId: string;
 }) {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const { authState, hasPermission } = useOptionalAuth();
   const [search, setSearch] = React.useState('');
@@ -78,11 +89,14 @@ export function FloorDetailView({
   const [statusFilter, setStatusFilter] = React.useState<FacilityEntityStatus | ''>('');
   const [includeArchived, setIncludeArchived] = React.useState(false);
   const [createOpen, setCreateOpen] = React.useState(false);
+  const [createPlanOpen, setCreatePlanOpen] = React.useState(false);
   const [editOpen, setEditOpen] = React.useState(false);
   const [bannerMessage, setBannerMessage] = React.useState<string | null>(null);
 
   const canEditFloor = hasPermission('floors:update');
   const canCreateRoom = hasPermission('rooms:create');
+  const canReadFloorPlans = hasPermission('floor_plans:read');
+  const canCreateFloorPlans = hasPermission('floor_plans:create');
 
   const siteQuery = useQuery({
     queryKey: facilityKeys.siteDetail(siteId),
@@ -123,6 +137,34 @@ export function FloorDetailView({
         signal,
       ),
     enabled: Boolean(authState?.activeTenantId && hasPermission('rooms:read')),
+  });
+
+  const floorPlansQuery = useQuery({
+    queryKey: floorPlanKeys.byFloor(authState?.activeTenantId ?? null, floorId, { limit: 20 }),
+    queryFn: ({ signal }) => fetchFloorPlans(floorId, { limit: 20 }, signal),
+    enabled: Boolean(authState?.activeTenantId && canReadFloorPlans),
+  });
+
+  const floorPlanForm = useForm<CreateFloorPlanFormInput, unknown, CreateFloorPlanRequest>({
+    resolver: zodResolver(CreateFloorPlanRequestSchema),
+    defaultValues: {
+      name: '',
+      description: '',
+      measurementUnit: 'METERS',
+      widthMeters: 40,
+      heightMeters: 25,
+      gridSizeMeters: 1,
+    },
+  });
+
+  const createFloorPlanMutation = useMutation({
+    mutationFn: (payload: CreateFloorPlanRequest) => createFloorPlan(floorId, payload),
+    onSuccess: async (created) => {
+      setCreatePlanOpen(false);
+      floorPlanForm.reset();
+      await queryClient.invalidateQueries({ queryKey: floorPlanKeys.all });
+      router.push(`/floor-plans/${created.id}`);
+    },
   });
 
   const editForm = useForm<UpdateFloorFormInput, unknown, UpdateFloorRequest>({
@@ -274,8 +316,8 @@ export function FloorDetailView({
                       <span>Rooms & Data Halls</span>
                     </CardTitle>
                     <CardDescription>
-                      Logical and technical spaces on this floor. Interactive rack placement belongs
-                      to future Module 05.
+                      Logical and technical spaces on this floor. Arrange physical boundaries on the
+                      interactive floor plan below.
                     </CardDescription>
                   </div>
                   {canCreateRoom ? (
@@ -443,6 +485,91 @@ export function FloorDetailView({
                 )}
               </CardContent>
             </Card>
+
+            {canReadFloorPlans ? (
+              <Card>
+                <CardHeader>
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <CardTitle className="flex items-center gap-2 text-base">
+                        <MapIcon className="h-4 w-4 text-sky-500" />
+                        <span>Interactive 2D Floor Plans</span>
+                      </CardTitle>
+                      <CardDescription>
+                        Versioned vector floor plans mapping rooms, rows, walls, aisles, and zones
+                        in physical meters.
+                      </CardDescription>
+                    </div>
+                    {canCreateFloorPlans ? (
+                      <Button
+                        type="button"
+                        disabled={floorLocked}
+                        onClick={() => {
+                          createFloorPlanMutation.reset();
+                          setCreatePlanOpen(true);
+                        }}
+                      >
+                        <Plus className="h-4 w-4" />
+                        <span>Create Floor Plan</span>
+                      </Button>
+                    ) : null}
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  {floorPlansQuery.isPending ? (
+                    <LoadingState label="Loading floor plans..." />
+                  ) : floorPlansQuery.error ? (
+                    <ErrorState
+                      title="Unable to load floor plans"
+                      message={
+                        floorPlansQuery.error instanceof ApiClientError
+                          ? floorPlansQuery.error.message
+                          : 'Floor plans could not be loaded.'
+                      }
+                      onRetry={() => void floorPlansQuery.refetch()}
+                    />
+                  ) : (floorPlansQuery.data?.items.length ?? 0) === 0 ? (
+                    <div className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
+                      No interactive floor plans created on this floor yet.
+                    </div>
+                  ) : (
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {floorPlansQuery.data?.items.map((plan) => (
+                        <div
+                          key={plan.id}
+                          className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <p className="truncate font-semibold">{plan.name}</p>
+                              <Badge
+                                variant={
+                                  plan.status === 'PUBLISHED'
+                                    ? 'healthy'
+                                    : plan.status === 'DRAFT'
+                                      ? 'warning'
+                                      : 'muted'
+                                }
+                              >
+                                {plan.status}
+                              </Badge>
+                            </div>
+                            <p className="font-mono text-xs text-muted-foreground">
+                              {plan.widthMeters}m × {plan.heightMeters}m • v
+                              {plan.latestVersionNumber} ({plan.versionCount} version
+                              {plan.versionCount === 1 ? '' : 's'})
+                            </p>
+                          </div>
+                          <Button asChild variant="outline" size="sm">
+                            <Link href={`/floor-plans/${plan.id}`}>Open Editor</Link>
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            ) : null}
           </div>
         )}
 
@@ -616,6 +743,114 @@ export function FloorDetailView({
                 </Button>
                 <Button type="submit" disabled={createRoomMutation.isPending}>
                   {createRoomMutation.isPending ? 'Creating...' : 'Create Room'}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={createPlanOpen} onOpenChange={setCreatePlanOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Create Floor Plan</DialogTitle>
+              <DialogDescription>
+                Create a 2D spatial floor plan on {floor?.name ?? 'this floor'} using physical meter
+                coordinates.
+              </DialogDescription>
+            </DialogHeader>
+            {createFloorPlanMutation.error ? (
+              <NotificationBanner
+                tone="error"
+                title="Unable to create floor plan"
+                description={
+                  createFloorPlanMutation.error instanceof ApiClientError
+                    ? createFloorPlanMutation.error.message
+                    : 'Floor plan creation failed.'
+                }
+              />
+            ) : null}
+            <form
+              className="mt-2 space-y-4"
+              onSubmit={floorPlanForm.handleSubmit((vals) => createFloorPlanMutation.mutate(vals))}
+            >
+              <FormField
+                id="floor-fp-name"
+                label="Floor Plan Name"
+                required
+                error={floorPlanForm.formState.errors.name?.message}
+              >
+                <Input
+                  id="floor-fp-name"
+                  placeholder="Ground Concourse Master Layout"
+                  {...floorPlanForm.register('name')}
+                />
+              </FormField>
+              <div className="grid grid-cols-3 gap-2">
+                <FormField
+                  id="floor-fp-width"
+                  label="Width (m)"
+                  required
+                  error={floorPlanForm.formState.errors.widthMeters?.message}
+                >
+                  <Input
+                    id="floor-fp-width"
+                    type="number"
+                    step="0.5"
+                    {...floorPlanForm.register('widthMeters')}
+                  />
+                </FormField>
+                <FormField
+                  id="floor-fp-height"
+                  label="Height (m)"
+                  required
+                  error={floorPlanForm.formState.errors.heightMeters?.message}
+                >
+                  <Input
+                    id="floor-fp-height"
+                    type="number"
+                    step="0.5"
+                    {...floorPlanForm.register('heightMeters')}
+                  />
+                </FormField>
+                <FormField
+                  id="floor-fp-grid"
+                  label="Grid (m)"
+                  error={floorPlanForm.formState.errors.gridSizeMeters?.message}
+                >
+                  <Input
+                    id="floor-fp-grid"
+                    type="number"
+                    step="0.05"
+                    {...floorPlanForm.register('gridSizeMeters')}
+                  />
+                </FormField>
+              </div>
+              <FormField id="floor-fp-unit" label="Default Display Unit">
+                <select
+                  id="floor-fp-unit"
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
+                  {...floorPlanForm.register('measurementUnit')}
+                >
+                  {FLOOR_PLAN_MEASUREMENT_UNITS.map((u) => (
+                    <option key={u} value={u}>
+                      {u === 'METERS' ? 'Meters (m)' : 'Feet (ft)'}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+              <FormField id="floor-fp-desc" label="Description">
+                <Input
+                  id="floor-fp-desc"
+                  placeholder="Optional layout notes..."
+                  {...floorPlanForm.register('description')}
+                />
+              </FormField>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setCreatePlanOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={createFloorPlanMutation.isPending}>
+                  {createFloorPlanMutation.isPending ? 'Creating...' : 'Create & Open Editor'}
                 </Button>
               </div>
             </form>
