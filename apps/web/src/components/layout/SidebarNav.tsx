@@ -6,6 +6,7 @@ import {
   Layers,
   Lock,
   MailCheck,
+  MapPin,
   Server,
   Shield,
   ShieldCheck,
@@ -33,10 +34,10 @@ const CORE_NAV_ITEMS: NavItem[] = [
 
 const PLANNED_PERMISSION_GATED_ITEMS: NavItem[] = [
   {
-    label: 'Sites & Floor Plans',
-    href: '#planned-facilities',
-    plannedPhase: 'Phase 4–5',
-    requiredPermission: 'sites:read',
+    label: 'Floor Plans',
+    href: '#planned-floor-plans',
+    plannedPhase: 'Phase 5',
+    requiredPermission: 'floor_plans:read',
   },
   {
     label: 'Rack Engine & Assets',
@@ -125,6 +126,24 @@ export function SidebarNav({ appName, onNavigate }: { appName: string; onNavigat
             <span className="flex items-center gap-2">
               <Building2 className="h-4 w-4" />
               Organization Settings
+            </span>
+          </Link>
+        ) : null}
+
+        {status === 'authenticated' && authState?.activeTenantId && hasPermission('sites:read') ? (
+          <Link
+            href="/sites"
+            onClick={onNavigate}
+            className={cn(
+              'flex items-center justify-between rounded-md px-2.5 py-2 text-sm font-medium transition-colors',
+              pathname === '/sites' || Boolean(pathname?.startsWith('/sites/'))
+                ? 'bg-sky-500/15 text-sky-200'
+                : 'text-slate-300 hover:bg-slate-800 hover:text-white',
+            )}
+          >
+            <span className="flex items-center gap-2">
+              <MapPin className="h-4 w-4" />
+              Sites &amp; Facilities
             </span>
           </Link>
         ) : null}

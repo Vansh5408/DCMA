@@ -7,6 +7,7 @@ import { buildAppConfig } from './config/configuration.js';
 import { validateApiEnv } from './config/env.schema.js';
 import { PrismaModule } from './database/prisma.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { FacilitiesModule } from './modules/facilities/facilities.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { IamModule } from './modules/iam/iam.module.js';
 import { OrganizationsModule } from './modules/organizations/organizations.module.js';
@@ -66,6 +67,7 @@ import { SecurityModule } from './security/security.module.js';
     OrganizationsModule,
     RbacModule,
     IamModule,
+    FacilitiesModule,
     HealthModule,
   ],
   providers: [

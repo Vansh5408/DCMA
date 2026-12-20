@@ -5,6 +5,7 @@ import {
   type OrganizationMemberDetail,
   type OrganizationRoleSummary,
   SYSTEM_ROLE_SLUGS,
+  type SiteSummary,
   type UpdateMemberStatusRequest,
   UpdateMemberStatusRequestSchema,
 } from '@dcam/contracts';
@@ -16,6 +17,7 @@ import {
   Crown,
   History,
   KeyRound,
+  MapPin,
   ShieldAlert,
   UserCheck,
   UserX,
@@ -39,6 +41,12 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { NotificationBanner } from '@/components/ui/notification-banner';
 import { useOptionalAuth } from '@/features/auth/AuthProvider';
+import {
+  facilityKeys,
+  fetchMembershipSiteAssignments,
+  fetchSites,
+  setMembershipSiteAssignments,
+} from '@/features/facilities/facilities-api';
 import { ApiClientError } from '@/lib/api-client';
 import {
   assignMemberRoles,
@@ -220,6 +228,129 @@ function MemberRoleAssignmentEditor({
   );
 }
 
+function MemberSiteScopeEditor({
+  member,
+  sites,
+  initialAssignedSiteIds,
+  onSuccessMessage,
+}: {
+  member: OrganizationMemberDetail;
+  sites: SiteSummary[];
+  initialAssignedSiteIds: string[];
+  onSuccessMessage: (msg: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [selectedSiteIds, setSelectedSiteIds] = React.useState<string[]>(initialAssignedSiteIds);
+
+  const saveMutation = useMutation({
+    mutationFn: (siteIds: string[]) =>
+      setMembershipSiteAssignments(member.membershipId, { siteIds }),
+    onSuccess: async (payload) => {
+      await queryClient.invalidateQueries({ queryKey: facilityKeys.all });
+      onSuccessMessage(
+        payload.assignedSites.length === 0
+          ? `Cleared site restrictions for ${member.displayName} (organization-wide access).`
+          : `Updated site scope for ${member.displayName} (${payload.assignedSites.length} site${payload.assignedSites.length === 1 ? '' : 's'}).`,
+      );
+    },
+  });
+
+  const toggleSite = (siteId: string) => {
+    setSelectedSiteIds((prev) =>
+      prev.includes(siteId) ? prev.filter((id) => id !== siteId) : [...prev, siteId],
+    );
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <MapPin className="h-4 w-4 text-sky-500" />
+          <span>Data Center Site Access Scope</span>
+        </CardTitle>
+        <CardDescription>
+          Leave all sites unchecked for organization-wide facility visibility. Selecting specific
+          sites restricts non-owner members exclusively to those facilities.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {member.isOwner ? (
+          <NotificationBanner
+            tone="info"
+            title="Organization Owner unrestricted"
+            description="Organization Owners maintain organization-wide facility access and cannot be scoped to a subset of sites."
+          />
+        ) : null}
+
+        {saveMutation.error ? (
+          <NotificationBanner
+            tone="error"
+            title="Unable to update site assignments"
+            description={
+              saveMutation.error instanceof ApiClientError
+                ? saveMutation.error.message
+                : 'Site scope update failed.'
+            }
+          />
+        ) : null}
+
+        {sites.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No data center sites registered yet in this organization.
+          </p>
+        ) : (
+          <div className="grid gap-2.5 md:grid-cols-2">
+            {sites.map((site) => (
+              <label
+                key={site.id}
+                className="flex cursor-pointer items-start gap-2.5 rounded-md border p-3 text-sm hover:bg-muted/30"
+              >
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  disabled={member.isOwner}
+                  checked={selectedSiteIds.includes(site.id)}
+                  onChange={() => toggleSite(site.id)}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium">{site.name}</span>
+                    <span className="font-mono text-xs text-muted-foreground">{site.siteCode}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {site.city}, {site.country}
+                  </p>
+                </div>
+              </label>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={member.isOwner || selectedSiteIds.length === 0 || saveMutation.isPending}
+            onClick={() => {
+              setSelectedSiteIds([]);
+              saveMutation.mutate([]);
+            }}
+          >
+            Clear Restrictions (All Sites)
+          </Button>
+          <Button
+            type="button"
+            disabled={member.isOwner || sites.length === 0 || saveMutation.isPending}
+            onClick={() => saveMutation.mutate(selectedSiteIds)}
+          >
+            {saveMutation.isPending ? 'Saving Scope...' : 'Save Site Scope'}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function MemberDetailView({
   organizationId,
   membershipId,
@@ -236,6 +367,7 @@ export function MemberDetailView({
   const canReadRoles = hasPermission('roles:read');
   const canManageStatus = hasPermission('users:disable');
   const canReadAudit = hasPermission('audit:read');
+  const canReadSites = hasPermission('sites:read');
 
   const [bannerMessage, setBannerMessage] = React.useState<string | null>(null);
   const [lifecycleTarget, setLifecycleTarget] = React.useState<
@@ -265,6 +397,18 @@ export function MemberDetailView({
     queryFn: ({ signal }) =>
       fetchOrganizationMemberAudit(organizationId, membershipId, { page: 1, limit: 20 }, signal),
     enabled: authState?.activeTenantId === organizationId && canReadAudit,
+  });
+
+  const sitesQuery = useQuery({
+    queryKey: facilityKeys.sites({ includeArchived: false, limit: 50 }),
+    queryFn: ({ signal }) => fetchSites({ includeArchived: false, limit: 50 }, signal),
+    enabled: authState?.activeTenantId === organizationId && canAssignRoles && canReadSites,
+  });
+
+  const siteAssignmentsQuery = useQuery({
+    queryKey: facilityKeys.membershipAssignments(membershipId),
+    queryFn: ({ signal }) => fetchMembershipSiteAssignments(membershipId, signal),
+    enabled: authState?.activeTenantId === organizationId && canAssignRoles && canReadSites,
   });
 
   const statusForm = useForm<UpdateMemberStatusRequest>({
@@ -315,6 +459,12 @@ export function MemberDetailView({
         .sort()
         .join(',')
     : 'empty';
+  const siteScopeSignature = siteAssignmentsQuery.data
+    ? siteAssignmentsQuery.data.assignedSites
+        .map((s) => s.id)
+        .sort()
+        .join(',')
+    : 'unrestricted';
 
   const auditItems: readonly OrganizationAuditEventItem[] =
     auditQuery.data?.items ?? detail?.recentActivity ?? [];
@@ -432,6 +582,16 @@ export function MemberDetailView({
                 </CardContent>
               </Card>
             )}
+
+            {canAssignRoles && canReadSites && sitesQuery.data && siteAssignmentsQuery.data ? (
+              <MemberSiteScopeEditor
+                key={`${detail.membershipId}:${siteScopeSignature}`}
+                member={detail}
+                sites={sitesQuery.data.items}
+                initialAssignedSiteIds={siteAssignmentsQuery.data.assignedSites.map((s) => s.id)}
+                onSuccessMessage={setBannerMessage}
+              />
+            ) : null}
 
             {canManageStatus ? (
               <Card>

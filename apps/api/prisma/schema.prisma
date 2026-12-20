@@ -58,6 +58,57 @@ enum InvitationStatus {
   REVOKED
 }
 
+enum SiteType {
+  COLOCATION_DATA_CENTER
+  ENTERPRISE_DATA_CENTER
+  MANAGED_HOSTING_FACILITY
+  DISASTER_RECOVERY_SITE
+  EDGE_DATA_CENTER
+  CORPORATE_SERVER_ROOM
+  OTHER
+}
+
+enum SiteStatus {
+  PLANNING
+  UNDER_CONSTRUCTION
+  ACTIVE
+  MAINTENANCE
+  SUSPENDED
+  DECOMMISSIONED
+  ARCHIVED
+}
+
+enum FacilityEntityStatus {
+  PLANNING
+  ACTIVE
+  MAINTENANCE
+  INACTIVE
+  DECOMMISSIONED
+  ARCHIVED
+}
+
+enum RoomType {
+  DATA_HALL
+  SERVER_ROOM
+  NETWORK_ROOM
+  MEET_ME_ROOM
+  ELECTRICAL_ROOM
+  UPS_ROOM
+  BATTERY_ROOM
+  COOLING_PLANT_ROOM
+  STORAGE_ROOM
+  OFFICE
+  OTHER
+}
+
+enum RowOrientation {
+  UNSPECIFIED
+  NORTH_SOUTH
+  EAST_WEST
+  HOT_AISLE_CONTAINMENT
+  COLD_AISLE_CONTAINMENT
+}
+
 /// Customer organization using DCAM (root multi-tenant boundary).
 model Tenant {
   id                String           @id @default(uuid(7)) @db.Uuid
@@ -89,10 +140,16 @@ model Tenant {
   invitations     OrganizationInvitation[]
   invitationRoles OrganizationInvitationRole[]
   auditEvents     OrganizationAuditEvent[]
-  authSessions    AuthSession[]
-  roles           Role[]
-  rolePermissions RolePermission[]
-  membershipRoles MembershipRole[]
+  authSessions              AuthSession[]
+  roles                     Role[]
+  rolePermissions           RolePermission[]
+  membershipRoles           MembershipRole[]
+  sites                     Site[]
+  buildings                 Building[]
+  floors                    Floor[]
+  rooms                     Room[]
+  facilityRows              FacilityRow[]
+  membershipSiteAssignments MembershipSiteAssignment[]
 
   @@index([status], map: "idx_tenants_status")
   @@index([organizationType], map: "idx_tenants_org_type")
@@ -160,6 +217,7 @@ model TenantMembership {
   membershipRoles    MembershipRole[]
   createdInvitations OrganizationInvitation[] @relation("InvitationCreatorMembership")
   targetAuditEvents  OrganizationAuditEvent[] @relation("AuditTargetMembership")
+  siteAssignments    MembershipSiteAssignment[]
 
   @@unique([tenantId, userId], map: "uq_tenant_memberships_tenant_user")
   @@unique([id, tenantId], map: "uq_tenant_memberships_id_tenant")
@@ -420,4 +478,184 @@ model OrganizationAuditEvent {
   @@index([tenantId, targetMembershipId, createdAt], map: "idx_org_audit_tenant_member_created")
   @@index([tenantId, eventCategory], map: "idx_org_audit_tenant_category")
   @@map("organization_audit_events")
+}
+
+/// Physical data center facility owned strictly by a customer organization.
+model Site {
+  id                       String     @id @default(uuid(7)) @db.Uuid
+  tenantId                 String     @map("tenant_id") @db.Uuid
+  name                     String     @db.VarChar(180)
+  siteCode                 String     @map("site_code") @db.VarChar(40)
+  slug                     String     @db.VarChar(100)
+  description              String?    @db.VarChar(1000)
+  siteType                 SiteType   @map("site_type")
+  status                   SiteStatus @default(PLANNING)
+  country                  String     @db.VarChar(100)
+  state                    String?    @db.VarChar(100)
+  city                     String     @db.VarChar(100)
+  postalCode               String?    @map("postal_code") @db.VarChar(30)
+  addressLine1             String     @map("address_line1") @db.VarChar(250)
+  addressLine2             String?    @map("address_line2") @db.VarChar(250)
+  latitude                 Decimal?   @db.Decimal(9, 6)
+  longitude                Decimal?   @db.Decimal(9, 6)
+  primaryContactName       String?    @map("primary_contact_name") @db.VarChar(150)
+  primaryContactEmail      String?    @map("primary_contact_email") @db.VarChar(320)
+  primaryContactPhone      String?    @map("primary_contact_phone") @db.VarChar(40)
+  emergencyContactName     String?    @map("emergency_contact_name") @db.VarChar(150)
+  emergencyContactPhone    String?    @map("emergency_contact_phone") @db.VarChar(40)
+  totalAreaSqm             Decimal?   @map("total_area_sqm") @db.Decimal(12, 2)
+  usableAreaSqm            Decimal?   @map("usable_area_sqm") @db.Decimal(12, 2)
+  totalPowerCapacityKw     Decimal?   @map("total_power_capacity_kw") @db.Decimal(12, 2)
+  availablePowerCapacityKw Decimal?   @map("available_power_capacity_kw") @db.Decimal(12, 2)
+  coolingCapacityKw        Decimal?   @map("cooling_capacity_kw") @db.Decimal(12, 2)
+  floorLoadCapacityKgPerSqm Decimal?  @map("floor_load_capacity_kg_per_sqm") @db.Decimal(10, 2)
+  timezone                 String?    @db.VarChar(64)
+  locale                   String?    @db.VarChar(35)
+  operationalHours         String?    @map("operational_hours") @db.VarChar(120)
+  documentationReference   String?    @map("documentation_reference") @db.VarChar(300)
+  internalNotes            String?    @map("internal_notes") @db.VarChar(2000)
+  metadataJson             Json?      @map("metadata_json")
+  createdByUserId          String?    @map("created_by_user_id") @db.Uuid
+  updatedByUserId          String?    @map("updated_by_user_id") @db.Uuid
+  suspendedAt              DateTime?  @map("suspended_at") @db.Timestamptz(6)
+  decommissionedAt         DateTime?  @map("decommissioned_at") @db.Timestamptz(6)
+  archivedAt               DateTime?  @map("archived_at") @db.Timestamptz(6)
+  createdAt                DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant          Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  buildings       Building[]
+  siteAssignments MembershipSiteAssignment[]
+
+  @@unique([id, tenantId], map: "uq_sites_id_tenant")
+  @@unique([tenantId, siteCode], map: "uq_sites_tenant_code")
+  @@unique([tenantId, slug], map: "uq_sites_tenant_slug")
+  @@index([tenantId, status], map: "idx_sites_tenant_status")
+  @@index([tenantId, siteType], map: "idx_sites_tenant_type")
+  @@index([tenantId, country, city], map: "idx_sites_tenant_location")
+  @@map("sites")
+}
+
+/// Physical building attached strictly to a parent Site in the same organization tenant.
+model Building {
+  id              String               @id @default(uuid(7)) @db.Uuid
+  tenantId        String               @map("tenant_id") @db.Uuid
+  siteId          String               @map("site_id") @db.Uuid
+  name            String               @db.VarChar(150)
+  buildingCode    String               @map("building_code") @db.VarChar(40)
+  description     String?              @db.VarChar(1000)
+  status          FacilityEntityStatus @default(ACTIVE)
+  createdByUserId String?              @map("created_by_user_id") @db.Uuid
+  updatedByUserId String?              @map("updated_by_user_id") @db.Uuid
+  archivedAt      DateTime?            @map("archived_at") @db.Timestamptz(6)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  site   Site    @relation(fields: [siteId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  floors Floor[]
+
+  @@unique([id, tenantId], map: "uq_buildings_id_tenant")
+  @@unique([siteId, buildingCode], map: "uq_buildings_site_code")
+  @@index([tenantId, siteId, status], map: "idx_buildings_tenant_site_status")
+  @@map("buildings")
+}
+
+/// Physical floor supporting basement (<0), ground (0), mezzanine (.5), and upper nonconsecutive levels.
+model Floor {
+  id              String               @id @default(uuid(7)) @db.Uuid
+  tenantId        String               @map("tenant_id") @db.Uuid
+  buildingId      String               @map("building_id") @db.Uuid
+  name            String               @db.VarChar(150)
+  floorCode       String               @map("floor_code") @db.VarChar(40)
+  floorLevel      Decimal              @map("floor_level") @db.Decimal(5, 1)
+  description     String?              @db.VarChar(1000)
+  status          FacilityEntityStatus @default(ACTIVE)
+  createdByUserId String?              @map("created_by_user_id") @db.Uuid
+  updatedByUserId String?              @map("updated_by_user_id") @db.Uuid
+  archivedAt      DateTime?            @map("archived_at") @db.Timestamptz(6)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  building Building @relation(fields: [buildingId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  rooms    Room[]
+
+  @@unique([id, tenantId], map: "uq_floors_id_tenant")
+  @@unique([buildingId, floorCode], map: "uq_floors_building_code")
+  @@unique([buildingId, floorLevel], map: "uq_floors_building_level")
+  @@index([tenantId, buildingId, floorLevel], map: "idx_floors_tenant_building_level")
+  @@map("floors")
+}
+
+/// Room or data hall located on a Building Floor within the same tenant boundary.
+model Room {
+  id              String               @id @default(uuid(7)) @db.Uuid
+  tenantId        String               @map("tenant_id") @db.Uuid
+  floorId         String               @map("floor_id") @db.Uuid
+  name            String               @db.VarChar(150)
+  roomCode        String               @map("room_code") @db.VarChar(40)
+  roomType        RoomType             @map("room_type")
+  description     String?              @db.VarChar(1000)
+  areaSqm         Decimal?             @map("area_sqm") @db.Decimal(12, 2)
+  status          FacilityEntityStatus @default(ACTIVE)
+  createdByUserId String?              @map("created_by_user_id") @db.Uuid
+  updatedByUserId String?              @map("updated_by_user_id") @db.Uuid
+  archivedAt      DateTime?            @map("archived_at") @db.Timestamptz(6)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  floor  Floor         @relation(fields: [floorId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  rows   FacilityRow[]
+
+  @@unique([id, tenantId], map: "uq_rooms_id_tenant")
+  @@unique([floorId, roomCode], map: "uq_rooms_floor_code")
+  @@index([tenantId, floorId, roomType, status], map: "idx_rooms_tenant_floor_type_status")
+  @@map("rooms")
+}
+
+/// Physical cabinet/equipment row within a Room or Data Hall (future parent for Rack placement).
+model FacilityRow {
+  id              String               @id @default(uuid(7)) @db.Uuid
+  tenantId        String               @map("tenant_id") @db.Uuid
+  roomId          String               @map("room_id") @db.Uuid
+  name            String               @db.VarChar(150)
+  rowCode         String               @map("row_code") @db.VarChar(40)
+  description     String?              @db.VarChar(1000)
+  orientation     RowOrientation       @default(UNSPECIFIED)
+  status          FacilityEntityStatus @default(ACTIVE)
+  createdByUserId String?              @map("created_by_user_id") @db.Uuid
+  updatedByUserId String?              @map("updated_by_user_id") @db.Uuid
+  archivedAt      DateTime?            @map("archived_at") @db.Timestamptz(6)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  room   Room   @relation(fields: [roomId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([id, tenantId], map: "uq_facility_rows_id_tenant")
+  @@unique([roomId, rowCode], map: "uq_facility_rows_room_code")
+  @@index([tenantId, roomId, status], map: "idx_facility_rows_tenant_room_status")
+  @@map("facility_rows")
+}
+
+/// Optional RBAC scope restriction binding an organization member to specific authorized sites.
+/// When zero rows exist for a membership, tenant-level role permissions apply across all sites.
+model MembershipSiteAssignment {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  membershipId     String   @map("membership_id") @db.Uuid
+  siteId           String   @map("site_id") @db.Uuid
+  assignedByUserId String?  @map("assigned_by_user_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  membership TenantMembership @relation(fields: [membershipId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  site       Site             @relation(fields: [siteId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([membershipId, siteId], map: "uq_membership_site_assignments_member_site")
+  @@index([tenantId, membershipId], map: "idx_membership_site_assignments_tenant_member")
+  @@index([tenantId, siteId], map: "idx_membership_site_assignments_tenant_site")
+  @@map("membership_site_assignments")
 }

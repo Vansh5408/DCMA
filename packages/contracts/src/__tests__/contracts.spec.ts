@@ -5,6 +5,7 @@ import {
   ApiErrorResponseSchema,
   CreateOrganizationInvitationRequestSchema,
   CreateOrganizationRequestSchema,
+  CreateSiteRequestSchema,
   DCAM_PERMISSION_CATALOG,
   ERROR_CODES,
   HealthApiResponseSchema,
@@ -140,5 +141,54 @@ describe('DCAM Shared Contracts', () => {
       sortOrder: 'desc',
     });
     expect(memberQuery.success).toBe(true);
+  });
+
+  it('validates Module 04 Site & Facility decimal precision, coordinates pairing, and capacity invariants', () => {
+    const valid = CreateSiteRequestSchema.safeParse({
+      name: 'Equinix Ashburn DC11',
+      siteCode: 'dc-iad-11',
+      siteType: 'COLOCATION_DATA_CENTER',
+      country: 'United States',
+      city: 'Ashburn',
+      addressLine1: '21715 Filigree Court',
+      latitude: 39.0156,
+      longitude: -77.4593,
+      totalAreaSqm: '12500.50',
+      usableAreaSqm: 8400,
+      totalPowerCapacityKw: '16000',
+      availablePowerCapacityKw: '6400.25',
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data.siteCode).toBe('DC-IAD-11');
+      expect(valid.data.totalPowerCapacityKw).toBe('16000.00');
+      expect(valid.data.latitude).toBe('39.015600');
+    }
+
+    // Paired coordinates required & usable/available capacity cannot exceed totals
+    expect(
+      CreateSiteRequestSchema.safeParse({
+        name: 'Bad Coords',
+        siteCode: 'BAD1',
+        siteType: 'EDGE_DATA_CENTER',
+        country: 'DE',
+        city: 'Frankfurt',
+        addressLine1: 'Mainzer Landstrasse 10',
+        latitude: 50.11,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      CreateSiteRequestSchema.safeParse({
+        name: 'Bad Capacity',
+        siteCode: 'BAD2',
+        siteType: 'ENTERPRISE_DATA_CENTER',
+        country: 'US',
+        city: 'Dallas',
+        addressLine1: '100 Main St',
+        totalPowerCapacityKw: 500,
+        availablePowerCapacityKw: 650,
+      }).success,
+    ).toBe(false);
   });
 });
