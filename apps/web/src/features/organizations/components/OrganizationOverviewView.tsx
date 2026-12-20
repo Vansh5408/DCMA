@@ -11,8 +11,10 @@ import {
   MapPin,
   Phone,
   Settings,
+  Shield,
   ShieldAlert,
   ShieldCheck,
+  Users,
 } from 'lucide-react';
 import Link from 'next/link';
 import * as React from 'react';
@@ -59,6 +61,13 @@ export function OrganizationOverviewView({ organizationId }: { organizationId: s
       (p) => p === 'organization:update' || p === 'organization:settings:manage',
     ) ??
     (hasPermission('organization:update') || hasPermission('organization:settings:manage'));
+
+  const canReadMembers =
+    detailQuery.data?.callerMembership.permissions.includes('users:read') ??
+    hasPermission('users:read');
+  const canReadRoles =
+    detailQuery.data?.callerMembership.permissions.includes('roles:read') ??
+    hasPermission('roles:read');
 
   const pageTitle = detailQuery.data?.name ?? matchingMembership?.tenantName ?? 'Organization';
 
@@ -192,14 +201,32 @@ export function OrganizationOverviewView({ organizationId }: { organizationId: s
               </div>
             </div>
 
-            {canManageOrg ? (
-              <Button asChild variant="outline">
-                <Link href={`/organizations/${detailQuery.data.id}/settings`}>
-                  <Settings className="h-4 w-4" />
-                  <span>Organization Settings</span>
-                </Link>
-              </Button>
-            ) : null}
+            <div className="flex flex-wrap gap-2">
+              {canReadMembers ? (
+                <Button asChild variant="outline">
+                  <Link href={`/organizations/${detailQuery.data.id}/members`}>
+                    <Users className="h-4 w-4" />
+                    <span>Members &amp; Invitations</span>
+                  </Link>
+                </Button>
+              ) : null}
+              {canReadRoles ? (
+                <Button asChild variant="outline">
+                  <Link href={`/organizations/${detailQuery.data.id}/roles`}>
+                    <Shield className="h-4 w-4" />
+                    <span>Roles &amp; Access</span>
+                  </Link>
+                </Button>
+              ) : null}
+              {canManageOrg ? (
+                <Button asChild variant="outline">
+                  <Link href={`/organizations/${detailQuery.data.id}/settings`}>
+                    <Settings className="h-4 w-4" />
+                    <span>Organization Settings</span>
+                  </Link>
+                </Button>
+              ) : null}
+            </div>
           </div>
 
           {detailQuery.data.description ? (

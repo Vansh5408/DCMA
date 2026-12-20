@@ -19,13 +19,13 @@ export function TopNav({
   const { status, authState } = useOptionalAuth();
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-card px-4 sm:px-6">
-      <div className="flex items-center gap-3">
+    <header className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-4 py-2 sm:px-6">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
         <Button
           variant="outline"
           size="icon"
           aria-label="Toggle navigation menu"
-          className="lg:hidden"
+          className="shrink-0 lg:hidden"
           onClick={onToggleMobileNav}
         >
           <Menu className="h-4 w-4" />
@@ -33,7 +33,7 @@ export function TopNav({
         <Breadcrumbs items={breadcrumbs} />
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         {status === 'authenticated' && authState ? (
           <>
             <OrganizationSwitcher />
@@ -47,7 +47,7 @@ export function TopNav({
         ) : (
           <Link
             href="/login"
-            className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+            className="shrink-0 whitespace-nowrap rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted"
           >
             Sign In
           </Link>

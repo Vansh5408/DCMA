@@ -20,6 +20,7 @@ export interface AuthConfig {
   sessionTtlSeconds: number;
   passwordResetTtlSeconds: number;
   emailVerificationTtlSeconds: number;
+  invitationTtlSeconds: number;
   cookieDomain: string | undefined;
   cookieSameSite: 'lax' | 'strict' | 'none';
   cookieSecure: boolean;
@@ -34,6 +35,7 @@ export interface AppConfig {
   apiUrl: string;
   webUrl: string;
   corsOrigins: string[];
+  redisUrl: string | null;
   logLevel: ApiEnv['LOG_LEVEL'];
   swaggerEnabled: boolean;
   appVersion: string;
@@ -67,6 +69,7 @@ export function buildAppConfig(env: ApiEnv): AppConfig {
     apiUrl: env.API_URL,
     webUrl: env.WEB_URL,
     corsOrigins,
+    redisUrl: env.REDIS_URL ?? null,
     logLevel: env.NODE_ENV === 'test' && !process.env['LOG_LEVEL'] ? 'silent' : env.LOG_LEVEL,
     swaggerEnabled: env.SWAGGER_ENABLED ?? env.NODE_ENV !== 'production',
     appVersion: env.APP_VERSION,
@@ -88,6 +91,7 @@ export function buildAppConfig(env: ApiEnv): AppConfig {
       sessionTtlSeconds: env.SESSION_TTL_SECONDS,
       passwordResetTtlSeconds: env.PASSWORD_RESET_TTL_SECONDS,
       emailVerificationTtlSeconds: env.EMAIL_VERIFICATION_TTL_SECONDS,
+      invitationTtlSeconds: env.INVITATION_TTL_SECONDS,
       cookieDomain: env.COOKIE_DOMAIN,
       cookieSameSite: env.COOKIE_SAME_SITE,
       cookieSecure,

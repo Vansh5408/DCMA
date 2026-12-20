@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { OrganizationAuditService } from './organization-audit.service.js';
 import { SecurityAuditService } from './security-audit.service.js';
 import { SECURITY_AUDIT_SINK } from './security-audit.types.js';
 
@@ -10,7 +11,8 @@ import { SECURITY_AUDIT_SINK } from './security-audit.types.js';
       useValue: null,
     },
     SecurityAuditService,
+    OrganizationAuditService,
   ],
-  exports: [SecurityAuditService, SECURITY_AUDIT_SINK],
+  exports: [SecurityAuditService, OrganizationAuditService, SECURITY_AUDIT_SINK],
 })
 export class SecurityAuditModule {}

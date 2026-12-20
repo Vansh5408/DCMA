@@ -156,6 +156,9 @@ describe('PostgreSQL AuthN, Refresh Rotation & Tenant-Scoped RBAC RLS (db-spec)'
   async function resetNonCatalogTables(): Promise<void> {
     await migrationPool.query(`
       UPDATE "tenants" SET "owner_membership_id" = NULL;
+      DELETE FROM "organization_audit_events";
+      DELETE FROM "organization_invitation_roles";
+      DELETE FROM "organization_invitations";
       DELETE FROM "organization_settings";
       DELETE FROM "membership_roles";
       DELETE FROM "role_permissions" WHERE "tenant_id" IS NOT NULL;

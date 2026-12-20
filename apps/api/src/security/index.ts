@@ -1,3 +1,4 @@
+export * from './audit/organization-audit.service.js';
 export * from './audit/security-audit.module.js';
 export * from './audit/security-audit.service.js';
 export * from './audit/security-audit.types.js';

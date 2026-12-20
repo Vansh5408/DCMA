@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALL_PERMISSION_KEYS,
+  AcceptOrganizationInvitationRequestSchema,
   ApiErrorResponseSchema,
+  CreateOrganizationInvitationRequestSchema,
   CreateOrganizationRequestSchema,
   DCAM_PERMISSION_CATALOG,
   ERROR_CODES,
   HealthApiResponseSchema,
+  ListOrganizationMembersQuerySchema,
   OrganizationSlugInputSchema,
   RegisterRequestSchema,
   SYSTEM_ROLE_TEMPLATES,
+  UpdateMemberStatusRequestSchema,
   UpdateOrganizationSettingsRequestSchema,
   isValidIanaTimezone,
   normalizeOrganizationSlug,
@@ -109,5 +113,32 @@ describe('DCAM Shared Contracts', () => {
       defaultCurrency: 'USD',
     });
     expect(badSettings.success).toBe(false);
+  });
+
+  it('validates Module 03 IAM invitation, member query, and lifecycle contracts', () => {
+    const invite = CreateOrganizationInvitationRequestSchema.safeParse({
+      email: '  New.Engineer@DCAM.io ',
+      roleIds: ['11111111-1111-4111-8111-111111111111'],
+      message: 'Welcome to DCAM infrastructure team.',
+    });
+    expect(invite.success).toBe(true);
+    if (invite.success) {
+      expect(invite.data.email).toBe('new.engineer@dcam.io');
+    }
+
+    expect(AcceptOrganizationInvitationRequestSchema.safeParse({ token: 'short' }).success).toBe(
+      false,
+    );
+    expect(
+      UpdateMemberStatusRequestSchema.safeParse({ status: 'SUSPENDED', reason: 'hi' }).success,
+    ).toBe(false);
+
+    const memberQuery = ListOrganizationMembersQuerySchema.safeParse({
+      page: '2',
+      limit: '15',
+      sortBy: 'lastActivityAt',
+      sortOrder: 'desc',
+    });
+    expect(memberQuery.success).toBe(true);
   });
 });

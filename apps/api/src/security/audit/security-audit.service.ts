@@ -66,6 +66,10 @@ export class SecurityAuditService {
         ? { requestedTenantId: input.requestedTenantId }
         : {}),
       ...(input.membershipId !== undefined ? { membershipId: input.membershipId } : {}),
+      ...(input.targetRoleId !== undefined ? { targetRoleId: input.targetRoleId } : {}),
+      ...(input.targetInvitationId !== undefined
+        ? { targetInvitationId: input.targetInvitationId }
+        : {}),
       ...(input.resource ? { resource: input.resource } : {}),
       ...(metadata ? { metadata } : {}),
     };

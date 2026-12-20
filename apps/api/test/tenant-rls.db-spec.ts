@@ -114,6 +114,9 @@ describe('PostgreSQL Row-Level Security & Least-Privilege Role Isolation (db-spe
 
   async function cleanupFixtures(): Promise<void> {
     await migrationPool.query('UPDATE "tenants" SET "owner_membership_id" = NULL');
+    await migrationPool.query('DELETE FROM "organization_audit_events"');
+    await migrationPool.query('DELETE FROM "organization_invitation_roles"');
+    await migrationPool.query('DELETE FROM "organization_invitations"');
     await migrationPool.query('DELETE FROM "organization_settings"');
     while (createdMembershipPairs.length > 0) {
       const pair = createdMembershipPairs.pop();

@@ -1,6 +1,17 @@
 'use client';
 
-import { Building2, KeyRound, Layers, Lock, Server, ShieldCheck, UserPlus } from 'lucide-react';
+import {
+  Building2,
+  KeyRound,
+  Layers,
+  Lock,
+  MailCheck,
+  Server,
+  Shield,
+  ShieldCheck,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
@@ -32,12 +43,6 @@ const PLANNED_PERMISSION_GATED_ITEMS: NavItem[] = [
     href: '#planned-racks',
     plannedPhase: 'Phase 5–6',
     requiredPermission: 'racks:read',
-  },
-  {
-    label: 'Roles & Access',
-    href: '#planned-rbac',
-    plannedPhase: 'Admin UI',
-    requiredPermission: 'roles:read',
   },
   {
     label: 'Audit & Compliance',
@@ -120,6 +125,60 @@ export function SidebarNav({ appName, onNavigate }: { appName: string; onNavigat
             <span className="flex items-center gap-2">
               <Building2 className="h-4 w-4" />
               Organization Settings
+            </span>
+          </Link>
+        ) : null}
+
+        {status === 'authenticated' && authState?.activeTenantId && hasPermission('users:read') ? (
+          <Link
+            href={`/organizations/${authState.activeTenantId}/members`}
+            onClick={onNavigate}
+            className={cn(
+              'flex items-center justify-between rounded-md px-2.5 py-2 text-sm font-medium transition-colors',
+              pathname?.includes('/members')
+                ? 'bg-sky-500/15 text-sky-200'
+                : 'text-slate-300 hover:bg-slate-800 hover:text-white',
+            )}
+          >
+            <span className="flex items-center gap-2">
+              <Users className="h-4 w-4" />
+              Members &amp; Invitations
+            </span>
+          </Link>
+        ) : null}
+
+        {status === 'authenticated' && authState?.activeTenantId && hasPermission('roles:read') ? (
+          <Link
+            href={`/organizations/${authState.activeTenantId}/roles`}
+            onClick={onNavigate}
+            className={cn(
+              'flex items-center justify-between rounded-md px-2.5 py-2 text-sm font-medium transition-colors',
+              pathname?.includes('/roles')
+                ? 'bg-sky-500/15 text-sky-200'
+                : 'text-slate-300 hover:bg-slate-800 hover:text-white',
+            )}
+          >
+            <span className="flex items-center gap-2">
+              <Shield className="h-4 w-4" />
+              Roles &amp; Access
+            </span>
+          </Link>
+        ) : null}
+
+        {status === 'authenticated' ? (
+          <Link
+            href="/invitations/accept"
+            onClick={onNavigate}
+            className={cn(
+              'flex items-center justify-between rounded-md px-2.5 py-2 text-sm font-medium transition-colors',
+              pathname?.startsWith('/invitations')
+                ? 'bg-sky-500/15 text-sky-200'
+                : 'text-slate-300 hover:bg-slate-800 hover:text-white',
+            )}
+          >
+            <span className="flex items-center gap-2">
+              <MailCheck className="h-4 w-4" />
+              Accept Invitation
             </span>
           </Link>
         ) : null}

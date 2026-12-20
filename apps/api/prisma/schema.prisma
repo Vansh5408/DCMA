@@ -51,6 +51,13 @@ enum OrganizationType {
   OTHER
 }
 
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+}
+
 /// Customer organization using DCAM (root multi-tenant boundary).
 model Tenant {
   id                String           @id @default(uuid(7)) @db.Uuid
@@ -76,9 +83,12 @@ model Tenant {
   suspendedAt       DateTime?        @map("suspended_at") @db.Timestamptz(6)
   archivedAt        DateTime?        @map("archived_at") @db.Timestamptz(6)
 
-  ownerMembership TenantMembership?     @relation("OrganizationOwnerMembership", fields: [ownerMembershipId, id], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  ownerMembership TenantMembership?        @relation("OrganizationOwnerMembership", fields: [ownerMembershipId, id], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
   memberships     TenantMembership[]
   settings        OrganizationSettings?
+  invitations     OrganizationInvitation[]
+  invitationRoles OrganizationInvitationRole[]
+  auditEvents     OrganizationAuditEvent[]
   authSessions    AuthSession[]
   roles           Role[]
   rolePermissions RolePermission[]
@@ -110,6 +120,10 @@ model User {
   passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
   assignedMembershipRoles MembershipRole[]         @relation("AssignedByUser")
+  createdInvitations      OrganizationInvitation[] @relation("InvitationCreatorUser")
+  acceptedInvitations     OrganizationInvitation[] @relation("InvitationAcceptedUser")
+  revokedInvitations      OrganizationInvitation[] @relation("InvitationRevokedUser")
+  auditEventsAuthored     OrganizationAuditEvent[] @relation("AuditActorUser")
 
   @@index([status], map: "idx_users_status")
   @@index([createdAt], map: "idx_users_created_at")
@@ -140,10 +154,12 @@ model TenantMembership {
   createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  user            User             @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  ownedTenants    Tenant[]         @relation("OrganizationOwnerMembership")
-  membershipRoles MembershipRole[]
+  tenant             Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  user               User                     @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  ownedTenants       Tenant[]                 @relation("OrganizationOwnerMembership")
+  membershipRoles    MembershipRole[]
+  createdInvitations OrganizationInvitation[] @relation("InvitationCreatorMembership")
+  targetAuditEvents  OrganizationAuditEvent[] @relation("AuditTargetMembership")
 
   @@unique([tenantId, userId], map: "uq_tenant_memberships_tenant_user")
   @@unique([id, tenantId], map: "uq_tenant_memberships_id_tenant")
@@ -243,9 +259,10 @@ model Role {
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tenant          Tenant?          @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  tenant          Tenant?                      @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   rolePermissions RolePermission[]
   membershipRoles MembershipRole[]
+  invitationRoles OrganizationInvitationRole[]
 
   @@unique([tenantId, slug], map: "uq_roles_tenant_slug")
   @@index([scope, isSystemRole], map: "idx_roles_scope_system")
@@ -325,4 +342,82 @@ model OrganizationSettings {
 
   @@index([tenantId], map: "idx_organization_settings_tenant_id")
   @@map("organization_settings")
+}
+
+/// Email-based organization invitation storing only SHA-256 token hashes.
+model OrganizationInvitation {
+  id                    String           @id @default(uuid(7)) @db.Uuid
+  tenantId              String           @map("tenant_id") @db.Uuid
+  normalizedEmail       String           @map("normalized_email") @db.VarChar(320)
+  invitedByMembershipId String           @map("invited_by_membership_id") @db.Uuid
+  invitedByUserId       String?          @map("invited_by_user_id") @db.Uuid
+  invitationTokenHash   String           @unique(map: "uq_org_invitations_token_hash") @map("invitation_token_hash") @db.Char(64)
+  status                InvitationStatus @default(PENDING)
+  message               String?          @db.VarChar(500)
+  deliveryMode          String           @default("unconfigured") @map("delivery_mode") @db.VarChar(30)
+  resendCount           Int              @default(0) @map("resend_count")
+  expiresAt             DateTime         @map("expires_at") @db.Timestamptz(6)
+  acceptedAt            DateTime?        @map("accepted_at") @db.Timestamptz(6)
+  acceptedByUserId      String?          @map("accepted_by_user_id") @db.Uuid
+  acceptedMembershipId  String?          @map("accepted_membership_id") @db.Uuid
+  revokedAt             DateTime?        @map("revoked_at") @db.Timestamptz(6)
+  revokedByUserId       String?          @map("revoked_by_user_id") @db.Uuid
+  lastSentAt            DateTime?        @map("last_sent_at") @db.Timestamptz(6)
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant              Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  invitedByMembership TenantMembership             @relation("InvitationCreatorMembership", fields: [invitedByMembershipId, tenantId], references: [id, tenantId], onDelete: Restrict, onUpdate: Cascade)
+  invitedByUser       User?                        @relation("InvitationCreatorUser", fields: [invitedByUserId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  acceptedByUser      User?                        @relation("InvitationAcceptedUser", fields: [acceptedByUserId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  revokedByUser       User?                        @relation("InvitationRevokedUser", fields: [revokedByUserId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  roles               OrganizationInvitationRole[]
+
+  @@unique([id, tenantId], map: "uq_org_invitations_id_tenant")
+  @@index([tenantId, status, expiresAt], map: "idx_org_invitations_tenant_status_exp")
+  @@index([normalizedEmail, status], map: "idx_org_invitations_email_status")
+  @@map("organization_invitations")
+}
+
+/// Maps invited roles strictly within the inviting organization boundary.
+model OrganizationInvitationRole {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  invitationId String   @map("invitation_id") @db.Uuid
+  roleId       String   @map("role_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant     Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  invitation OrganizationInvitation @relation(fields: [invitationId, tenantId], references: [id, tenantId], onDelete: Cascade, onUpdate: Cascade)
+  role       Role                   @relation(fields: [roleId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([invitationId, roleId], map: "uq_org_invitation_roles_inv_role")
+  @@index([tenantId, invitationId], map: "idx_org_invitation_roles_tenant_inv")
+  @@map("organization_invitation_roles")
+}
+
+/// Append-only tenant-scoped audit trail recording IAM, RBAC, invitation, and security events.
+model OrganizationAuditEvent {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  tenantId           String   @map("tenant_id") @db.Uuid
+  actorUserId        String?  @map("actor_user_id") @db.Uuid
+  targetMembershipId String?  @map("target_membership_id") @db.Uuid
+  targetRoleId       String?  @map("target_role_id") @db.Uuid
+  targetInvitationId String?  @map("target_invitation_id") @db.Uuid
+  eventCategory      String   @map("event_category") @db.VarChar(80)
+  outcome            String   @db.VarChar(20)
+  reasonCode         String   @map("reason_code") @db.VarChar(100)
+  correlationId      String   @map("correlation_id") @db.VarChar(120)
+  resource           String?  @db.VarChar(255)
+  metadataJson       Json?    @map("metadata_json")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  actorUser        User?             @relation("AuditActorUser", fields: [actorUserId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  targetMembership TenantMembership? @relation("AuditTargetMembership", fields: [targetMembershipId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([tenantId, createdAt], map: "idx_org_audit_tenant_created")
+  @@index([tenantId, targetMembershipId, createdAt], map: "idx_org_audit_tenant_member_created")
+  @@index([tenantId, eventCategory], map: "idx_org_audit_tenant_category")
+  @@map("organization_audit_events")
 }

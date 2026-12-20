@@ -8,6 +8,7 @@ import { validateApiEnv } from './config/env.schema.js';
 import { PrismaModule } from './database/prisma.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { IamModule } from './modules/iam/iam.module.js';
 import { OrganizationsModule } from './modules/organizations/organizations.module.js';
 import { RbacModule } from './modules/rbac/rbac.module.js';
 import { AuthenticationGuard } from './security/guards/authentication.guard.js';
@@ -64,6 +65,7 @@ import { SecurityModule } from './security/security.module.js';
     AuthModule,
     OrganizationsModule,
     RbacModule,
+    IamModule,
     HealthModule,
   ],
   providers: [

@@ -56,6 +56,7 @@ export const apiEnvSchema = z
     SESSION_TTL_SECONDS: z.coerce.number().int().min(300).max(2_592_000).default(604_800),
     PASSWORD_RESET_TTL_SECONDS: z.coerce.number().int().min(300).max(3600).default(1800),
     EMAIL_VERIFICATION_TTL_SECONDS: z.coerce.number().int().min(300).max(86_400).default(86_400),
+    INVITATION_TTL_SECONDS: z.coerce.number().int().min(3600).max(2_592_000).default(604_800),
     COOKIE_DOMAIN: optionalNonEmptyString,
     COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
     COOKIE_SECURE: booleanString.optional(),

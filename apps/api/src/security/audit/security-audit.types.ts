@@ -20,6 +20,18 @@ export type SecurityEventCategory =
   | 'RATE_LIMIT_EXCEEDED'
   | 'RBAC_PERMISSION_DENIED'
   | 'RBAC_ROLE_CHANGED'
+  | 'RBAC_ROLE_CREATED'
+  | 'RBAC_ROLE_UPDATED'
+  | 'RBAC_ROLE_DELETED'
+  | 'RBAC_PRIVILEGE_ESCALATION_ATTEMPT'
+  | 'MEMBER_INVITED'
+  | 'INVITATION_RESENT'
+  | 'INVITATION_REVOKED'
+  | 'INVITATION_ACCEPTED'
+  | 'INVITATION_ACCEPT_FAILED'
+  | 'MEMBER_SUSPENDED'
+  | 'MEMBER_REACTIVATED'
+  | 'MEMBER_REVOKED'
   | 'ORGANIZATION_CREATED'
   | 'ORGANIZATION_PROFILE_UPDATED'
   | 'ORGANIZATION_SETTINGS_UPDATED'
@@ -51,6 +63,8 @@ export interface SecurityAuditEvent {
   readonly tenantId: string | null;
   readonly requestedTenantId?: string | null;
   readonly membershipId?: string | null;
+  readonly targetRoleId?: string | null;
+  readonly targetInvitationId?: string | null;
   readonly resource?: string;
   readonly metadata?: Readonly<Record<string, SafeAuditMetadataValue>>;
 }
@@ -64,6 +78,8 @@ export interface RecordSecurityEventInput {
   readonly tenantId?: string | null;
   readonly requestedTenantId?: string | null;
   readonly membershipId?: string | null;
+  readonly targetRoleId?: string | null;
+  readonly targetInvitationId?: string | null;
   readonly resource?: string;
   readonly metadata?: Readonly<Record<string, unknown>>;
 }
